@@ -53,7 +53,7 @@ export function createTools(host: ToolHost, origin: "voice" | "scripted") {
       const run = await host.refresh(), service = serviceOf(params.service);
       if (!run) return fail("No active simulation");
       host.highlight(service ?? "payments");
-      return { result: describe(run, service), summary: `${run.phase} · ${run.errors}%` };
+      return { result: describe(run, service), summary: `${run.health} · ${run.errors}%` };
     }),
     show_logs: tracked("show_logs", params => {
       const run = host.ref.current;

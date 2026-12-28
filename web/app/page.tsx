@@ -96,7 +96,8 @@ function Console() {
         </div>
       </div> : <>
         <IncidentHeader run={run}>
-          <button className="btn" disabled={restartBlocked} onClick={start}>Restart simulation</button>
+          <button className="btn" disabled={restartBlocked} onClick={start} aria-label="Restart simulation">
+            Restart<span className="word"> simulation</span></button>
         </IncidentHeader>
         <div className="mobiletabs" role="group" aria-label="View">
           {VIEWS.map(view => <button key={view} aria-pressed={ui.view === view}

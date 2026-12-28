@@ -76,7 +76,8 @@ svg.i { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.
 .legend { display:flex; gap:10px; margin-left:auto; font-size:11px; color:var(--text-2); white-space:nowrap }
 .legend i { display:inline-block; width:10px; height:2px; vertical-align:middle; margin-right:5px; background:var(--c) }
 .work > .evidence { height:262px }
-.stale .strip,.stale .middle,.stale .evidence { opacity:.6 }
+/* Desaturated, not faded: stale numbers must stay readable. */
+.stale .strip,.stale .middle,.stale .evidence { filter:saturate(.2) }
 
 /* ---------- charts ---------- */
 .charts { flex:1; min-height:0; position:relative; margin:2px 0 4px }
@@ -198,15 +199,16 @@ mark { background:var(--accent-dim); color:var(--accent) }
 
 @media (max-width:700px) {
   .app,.app.idle { display:flex; flex-direction:column }
-  .rail-nav,.crumb,.conn span,.clock .word,.legend,.approval .extra,.report p { display:none }
+  .rail-nav,.crumb,.conn span,.clock .word,.incident .btn .word,.legend,.approval .extra,.report p { display:none }
   .top { flex:none; height:48px; gap:8px; padding:0 12px }
-  .clock button { min-width:40px; justify-content:center }
+  .clock { height:44px } .clock button { min-width:44px; justify-content:center }
+  .tool summary { min-height:44px }
   .work { flex:1; display:block; padding:10px 12px }
   .work > * { margin-bottom:8px }
   .incident { flex-wrap:wrap; gap:6px 8px } .incident p { display:none }
   .incident .btn,.btn { min-height:44px }
   .mobiletabs { display:grid; grid-template-columns:repeat(3,1fr); gap:2px; background:var(--surface); border:1px solid var(--border); border-radius:var(--r-l); padding:2px }
-  .mobiletabs button { height:40px; color:var(--text-2) }
+  .mobiletabs button { height:44px; color:var(--text-2) }
   .mobiletabs button[aria-pressed=true] { background:var(--raised); color:var(--text) }
   .strip { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .metric { border-bottom:1px solid var(--border) } .metric:nth-child(2n) { border-right:0 }
@@ -216,7 +218,7 @@ mark { background:var(--accent-dim); color:var(--accent) }
   .chartpanel { height:400px; flex:none }
   .work > .evidence { height:440px }
   .evidence > header { flex-wrap:wrap; padding:0 8px } .tabs button { min-height:44px }
-  .filters { width:100%; margin:0 0 6px } .filters input { flex:1; width:auto } .filters select,.filters input,.filters button { height:36px }
+  .filters { width:100%; margin:0 0 6px } .filters input { flex:1; width:auto } .filters select,.filters input,.filters button { height:44px }
   .row { grid-template-columns:62px minmax(0,1fr); white-space:normal } .row span:nth-child(2),.row span:nth-child(3) { display:none }
   .event { min-height:44px }
   .report { flex-direction:column; align-items:stretch; gap:8px } .report table { margin:0 }

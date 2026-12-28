@@ -7,19 +7,20 @@ export const latest = (run: Run) => run.history.at(-1)!;
 export const payments = (run: Run) => latest(run).services.payments!;
 
 export function IncidentHeader({ run, children }: { run: Run; children?: React.ReactNode }) {
+  const deploy = run.events.find(e => e.kind === "deploy");
   return <div className="incident">
     <span className={`badge ${run.health}`} data-testid="status" data-state={`${run.phase} ${run.health}`}>
       <Icon name={statusIcon(run.health)} />{SEVERITY[run.health]}
     </span>
     <h1>Payment failures</h1>
-    <p>payments v{run.version} · {simTime(run.tick).slice(0, 5)} simulated</p>
+    <p>payments v{run.version}{deploy && ` · started ${simTime(deploy.tick).slice(0, 5)}`}</p>
     {children}
   </div>;
 }
 
 export function Stale({ run, attempt }: { run: Run; attempt: number }) {
   return <div className="alert" role="alert" data-testid="stale">
-    <Icon name="alert" /><span><b>Disconnected.</b> Showing data from {simTime(run.tick)}. Reconnecting, attempt {attempt}.
+    <Icon name="alert" /><span><b>Disconnected.</b> Showing data from {simTime(run.tick)}. Reconnecting, <span data-testid="attempt">attempt {attempt}</span>.
       Actions are disabled until the server state is restored.</span>
   </div>;
 }
