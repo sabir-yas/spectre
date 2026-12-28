@@ -8,6 +8,7 @@ export default defineConfig({
   fullyParallel: true,
   use: { baseURL: WEB, trace: "retain-on-failure" },
   projects: [
+    { name: "unit", testMatch: /\.unit\.ts$/ },
     { name: "desktop", use: devices["Desktop Chrome"] },
     { name: "mobile", use: devices["Pixel 7"] },
   ],
@@ -15,7 +16,7 @@ export default defineConfig({
   webServer: [
     {
       command: "uv run --no-project python -m uvicorn api.main:app --host 127.0.0.1 --port 8100",
-      cwd: "..", url: `${API}/openapi.json`, env: { SPECTRE_ORIGIN: WEB }, reuseExistingServer: false,
+      cwd: "..", url: `${API}/openapi.json`, env: { SPECTRE_ORIGIN: WEB, SPECTRE_MANUAL_CLOCK: "1" }, reuseExistingServer: false,
     },
     {
       command: "npx next build && npx next start --hostname localhost --port 3100",

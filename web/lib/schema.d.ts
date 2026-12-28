@@ -84,6 +84,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{key}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause */
+        post: operations["pause_runs__key__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{key}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume */
+        post: operations["resume_runs__key__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{key}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description One-off version of the stream.
+         */
+        get: operations["events_runs__key__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -93,34 +147,261 @@ export interface components {
             /** Proposal Id */
             proposal_id: string;
         };
+        /** EventsMessage */
+        EventsMessage: {
+            /** Sent At */
+            sent_at?: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "events";
+            /** Events */
+            events: (components["schemas"]["MetricsEvent"] | components["schemas"]["LogEvent"] | components["schemas"]["TimelineEvent"] | components["schemas"]["RunEvent"])[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HeartbeatMessage */
+        HeartbeatMessage: {
+            /** Sent At */
+            sent_at?: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "heartbeat";
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+        };
+        /** LogEvent */
+        LogEvent: {
+            /**
+             * V
+             * @default 1
+             * @constant
+             */
+            v: 1;
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /** Tick */
+            tick: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "api-gateway" | "checkout" | "payments" | "database" | "operator" | "simulator";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "log.appended";
+            payload: components["schemas"]["LogLine"];
+        };
+        /** LogLine */
+        LogLine: {
+            /** Tick */
+            tick: number;
+            /**
+             * Service
+             * @enum {string}
+             */
+            service: "api-gateway" | "checkout" | "payments" | "database";
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "info" | "warn" | "error";
+            /** Message */
+            message: string;
+        };
+        /** MetricsEvent */
+        MetricsEvent: {
+            /**
+             * V
+             * @default 1
+             * @constant
+             */
+            v: 1;
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /** Tick */
+            tick: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "api-gateway" | "checkout" | "payments" | "database" | "operator" | "simulator";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "metrics.sampled";
+            payload: components["schemas"]["Sample"];
+        };
         /** Run */
         Run: {
-            /** Id */
-            id: string;
             /** Revision */
             revision: number;
             /**
              * Phase
              * @enum {string}
              */
-            phase: "degraded" | "pending" | "recovered";
+            phase: "degraded" | "pending" | "recovering" | "recovered";
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "healthy" | "degraded" | "critical" | "recovering" | "recovered";
             /** Proposal Id */
             proposal_id: string | null;
             /** Version */
             version: string;
+            /** Paused */
+            paused: boolean;
+            /** Id */
+            id: string;
+            /** Seq */
+            seq: number;
+            /** Tick */
+            tick: number;
             /** Errors */
             errors: number;
+            /** Speed */
+            speed: number;
             /** Events */
             events: string[];
             /** Logs */
-            logs: string[];
+            logs: components["schemas"]["LogLine"][];
             /** Diff */
             diff: string;
+            /** History */
+            history: components["schemas"]["Sample"][];
+        };
+        /** RunEvent */
+        RunEvent: {
+            /**
+             * V
+             * @default 1
+             * @constant
+             */
+            v: 1;
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /** Tick */
+            tick: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "api-gateway" | "checkout" | "payments" | "database" | "operator" | "simulator";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.changed";
+            payload: components["schemas"]["RunFields"];
+        };
+        /**
+         * RunFields
+         * @description The scalar part of a run. A run.changed event carries all of it.
+         */
+        RunFields: {
+            /** Revision */
+            revision: number;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "degraded" | "pending" | "recovering" | "recovered";
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "healthy" | "degraded" | "critical" | "recovering" | "recovered";
+            /** Proposal Id */
+            proposal_id: string | null;
+            /** Version */
+            version: string;
+            /** Paused */
+            paused: boolean;
+        };
+        /** Sample */
+        Sample: {
+            /** Tick */
+            tick: number;
+            /** Pool Size */
+            pool_size: number;
+            /** Pool In Use */
+            pool_in_use: number;
+            /** Pool Waiting */
+            pool_waiting: number;
+            /** Services */
+            services: {
+                [key: string]: components["schemas"]["ServiceMetrics"];
+            };
+        };
+        /** ServiceMetrics */
+        ServiceMetrics: {
+            /** Rps */
+            rps: number;
+            /** Error Pct */
+            error_pct: number;
+            /** P95 Ms */
+            p95_ms: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "healthy" | "degraded" | "critical";
+        };
+        /** SnapshotMessage */
+        SnapshotMessage: {
+            /** Sent At */
+            sent_at?: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "snapshot";
+            run: components["schemas"]["Run"];
+        };
+        /** TimelineEvent */
+        TimelineEvent: {
+            /**
+             * V
+             * @default 1
+             * @constant
+             */
+            v: 1;
+            /** Run Id */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /** Tick */
+            tick: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "api-gateway" | "checkout" | "payments" | "database" | "operator" | "simulator";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "timeline.added";
+            /** Payload */
+            payload: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -283,6 +564,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_runs__key__pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_runs__key__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    events_runs__key__events_get: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotMessage"] | components["schemas"]["EventsMessage"] | components["schemas"]["HeartbeatMessage"];
                 };
             };
             /** @description Validation Error */

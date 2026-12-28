@@ -23,19 +23,44 @@ configuration or the model's behaviour. Those need an opt-in live call.
 
 ## 4. The server is the source of truth after any failure
 A timeout does not mean a write failed. After any failed mutation the client re-reads the run.
-`revision` stops a slow read overwriting newer state. A 404 means the run is gone (API restart).
+`seq` stops a slow response overwriting newer state. A 404 means the run is gone (API restart).
 
 ## 5. Types are generated from OpenAPI
 `web/lib/schema.d.ts` comes from the FastAPI models; `npm run check` fails if it is stale.
 
+## 6. Events are the only way state changes
+Every change is a versioned envelope (`v`, `run_id`, `seq`, `tick`, `type`, `source`, `payload`) folded
+into the run by `api/sim/fold.py`, mirrored in `web/lib/reducer.ts`; a test runs both on the same events.
+A run can be rebuilt from `(seed, commands)`. The cost is two folds to keep in step.
+
+## 7. One ordering rule: `seq`
+REST responses, snapshots and stream events all carry it. Older state never replaces newer; events apply
+only as `seq + 1`; a gap, or a heartbeat ahead of the client, resubscribes from the last applied `seq`.
+
+## 8. Retention and snapshot boundaries
+A run keeps its last 1000 events. A cursor inside that window gets exactly what it missed; outside it,
+or unknown, gets a snapshot. Snapshots hold 300 samples and 200 log lines. Full history is not stored:
+replay regenerates it from the seed and command list, which live only in process memory for now.
+
+## 9. The simulation is causal, not scripted curves
+Pool size drives a queue, the queue drives timeouts, and upstream errors follow from dependencies.
+Traffic is set so four starved replicas fail exactly 47% of charges; jitter is small enough that the
+rounded figure holds for every tested seed. It is a teaching model, not a capacity planner: no retries,
+circuit breakers or connection setup cost.
+
+## 10. Simulation time and connection time are separate
+The clock (`api/runner.py`) is the only user of wall time on the server. Heartbeats, reconnect and
+timeouts use wall time, so pausing or changing speed cannot disconnect a client. Tests use a manual
+clock: `SPECTRE_MANUAL_CLOCK=1` adds an `/advance` endpoint that otherwise does not exist.
+
 ## Known weaknesses, by priority
 | Weakness | Planned with |
 | --- | --- |
-| No authentication, ownership or rate limits | Before hosting |
-| Runs live in one process, never expire and grow without bound | Before hosting |
+| No authentication, ownership or rate limits (pause and resume included) | Before hosting |
+| Runs live in one process; only the newest 100 are kept, with no TTL or quota | Before hosting |
+| A clock tick over 100 runs can stall the event loop (see performance.md) | Before hosting |
 | Public agent ID lets anyone spend credits | Before hosting (private agent, short-lived sessions, budget) |
-| Telemetry is two static strings and recovery is instant | Telemetry milestone |
-| No push channel: a tab only learns of outside changes when it acts | Telemetry milestone (sequenced WebSocket) |
+| Charts, graph and timeline UI not built yet | Milestone 2, steps 4 to 7 |
 | One scenario where rollback is always right, so diagnosis is untested | Second-scenario milestone |
 | Logs reach the model as tool output; only the prompt says they are untrusted | Second-scenario milestone (evals) |
 | No CI | Final milestone |

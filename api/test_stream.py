@@ -92,6 +92,7 @@ def test_socket_cannot_send_commands():
     key, seq = new_run()
     with pytest.raises(WebSocketDisconnect) as error:
         with connect(key, seq) as socket:
+            assert socket.receive_json()["kind"] == "heartbeat"  # greeting
             socket.send_json({"action": "approve"})
             socket.receive_json()
     assert error.value.code == 1008

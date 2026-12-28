@@ -1,5 +1,7 @@
-import { useRef, useState } from "react";
-import { api, ApiError, type Decision, type Run } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError, type Command, type Decision, type Run } from "./api";
+import { acceptSnapshot, reduce } from "./reducer";
+import { openStream, type Connection } from "./stream";
 
 export type View = "logs" | "diff";
 const GONE = "This simulation no longer exists, probably because the API restarted. Start a new one.";
@@ -12,14 +14,36 @@ export function useIncident() {
   const [view, show] = useState<View>("logs");
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
+  const [connection, setConnection] = useState<Connection>("connecting");
 
   function put(next?: Run) { ref.current = next; setRun(next); }
 
-  // Ignore a slow response that is older than what we already hold, or from a replaced run.
+  // A slow response that is older than the stream, or belongs to a replaced run, is ignored.
   function accept(next: Run) {
     const current = ref.current;
-    if (current && current.id === next.id && next.revision >= current.revision) put(next);
+    if (current && acceptSnapshot(current, next) !== current) put(next);
   }
+
+  function lose(id: string) {
+    if (ref.current?.id === id) { put(undefined); setError(GONE); }
+  }
+
+  const runId = run?.id;
+  useEffect(() => {
+    if (!runId) return;
+    return openStream(runId, {
+      cursor: () => ref.current!.seq,
+      message: message => {
+        const current = ref.current;
+        if (current?.id !== runId) return false;
+        const { run: next, resync } = reduce(current, message);
+        if (next !== current) put(next);
+        return resync;
+      },
+      status: setConnection,
+      gone: () => lose(runId),
+    });
+  }, [runId]);
 
   async function refresh(): Promise<Run | undefined> {
     const id = ref.current?.id;
@@ -28,7 +52,7 @@ export function useIncident() {
       accept(await api.read(id));
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
-      if (ref.current?.id === id) { put(undefined); setError(GONE); }
+      lose(id);
     }
     return ref.current;
   }
@@ -55,12 +79,16 @@ export function useIncident() {
     }
   }
 
+  const command = (label: string, name: Command) => mutate(label, async () => {
+    if (ref.current) accept(await api.command(ref.current.id, name));
+  });
+
   return {
-    ref, run, view, show, error, setError, pending, refresh,
+    ref, run, view, show, error, setError, pending, refresh, connection,
     start: () => mutate("Starting simulation", async () => { put(await api.create()); show("logs"); }),
-    propose: () => mutate("Requesting rollback", async () => {
-      if (ref.current) accept(await api.propose(ref.current.id));
-    }),
+    propose: () => command("Requesting rollback", "propose"),
+    togglePause: () => ref.current?.paused
+      ? command("Resuming simulation", "resume") : command("Pausing simulation", "pause"),
     // proposalId comes from the render the user clicked, never from the latest state.
     decide: (decision: Decision, proposalId: string) =>
       mutate(decision === "approve" ? "Approving rollback" : "Cancelling request", async () => {

@@ -7,7 +7,8 @@
     "types": "node scripts/types.mjs",
     "check": "node scripts/types.mjs --check && tsc --noEmit",
     "e2e": "playwright test",
-    "test": "npm run check && cd .. && uv run --no-project python -m pytest api -q && cd web && playwright test"
+    "test": "npm run check && cd .. && uv run --no-project python -m pytest api -q && cd web && playwright test",
+    "perf": "cd .. && uv run --no-project python -m api.bench && cd web && playwright test -c playwright.perf.config.ts"
   },
   "dependencies": {
     "@elevenlabs/react": "^1.26.8",

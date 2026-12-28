@@ -1,6 +1,7 @@
-import type { components } from "./schema";
+import type { Run } from "./reducer";
 
-export type Run = components["schemas"]["Run"];
+export type { Run };
+export type Command = "propose" | "pause" | "resume";
 export type Decision = "approve" | "cancel";
 
 const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -22,7 +23,8 @@ async function request(path: string, method = "GET", body?: object): Promise<Run
 export const api = {
   create: () => request("/runs", "POST"),
   read: (id: string) => request(`/runs/${id}`),
-  propose: (id: string) => request(`/runs/${id}/propose`, "POST"),
+  command: (id: string, command: Command) => request(`/runs/${id}/${command}`, "POST"),
   decide: (id: string, decision: Decision, proposal_id: string) =>
     request(`/runs/${id}/${decision}`, "POST", { proposal_id }),
+  streamUrl: (id: string, after: number) => `${base.replace(/^http/, "ws")}/runs/${id}/stream?after=${after}`,
 };

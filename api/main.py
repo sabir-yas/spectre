@@ -111,7 +111,7 @@ async def stream(socket: WebSocket, key: str, after: int = -1):
     await socket.accept()
     loop = asyncio.get_running_loop()
     incoming = asyncio.ensure_future(socket.receive())
-    sent, quiet_since = after, loop.time()
+    sent, quiet_since = after, loop.time() - HEARTBEAT_S  # greet at once
     try:
         while not incoming.done():
             # ponytail: polls every 20 ms per socket; push through queues if sockets reach hundreds

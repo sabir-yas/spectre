@@ -4,9 +4,9 @@ Optimize for a reviewer who has 90 seconds, no account, and no microphone.
 Read README.md and run its checks before changing behavior.
 
 ## Current boundaries
-- api/main.py owns state. POST /runs creates a scenario. POST /runs/{key}/{action} enforces phase transitions.
+- api/sim is the pure simulation, api/store.py owns state, api/main.py is transport. Commands are POST /runs/{key}/{action}; /runs/{key}/stream is a read-only WebSocket.
 - web/app/page.tsx renders controls; web/lib holds the API adapter, run state and the four ElevenLabs client tools. Never expose approval as an agent tool.
-- Approval is currently a UI convention. Anyone with the run ID can call the API. No auth, persistence, TTL or real infrastructure.
+- Approval is currently a UI convention. Anyone with the run ID can call the API. No auth, persistence, TTL or real infrastructure. See docs/decisions.md.
 - Preserve free manual mode. Keep synthetic data explicitly labeled. Never run paid tests, publish, or provision resources without user direction.
 - Keep changes small and runnable. Report commands, observed results and remaining limitations. Never invent benchmark numbers.
 

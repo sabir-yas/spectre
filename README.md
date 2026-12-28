@@ -1,6 +1,7 @@
 # Spectre
 Voice-assisted incident response lab. All telemetry and remediation are synthetic.
 The demo uses a single FastAPI process with in-memory runs and a Next.js client.
+A seeded simulation streams to the page over a WebSocket, at 5x speed by default (`SPECTRE_SPEED`).
 Restarting the API clears all runs. Keep both services local.
 
 ## Run on Windows
@@ -22,8 +23,8 @@ Visit http://localhost:3000 (use this exact origin for CORS).
 If something else holds port 8000 (Docker often does), add `--port 8001` to the uvicorn command and
 set `NEXT_PUBLIC_API_URL=http://localhost:8001` in web/.env.local.
 Start a simulation, compare the deployment with the logs, propose a rollback,
-cancel it, then propose and approve. The error rate should drop from 47% to zero.
-Recovery is a scripted state change. The logs and diff remain historical.
+cancel it, then propose and approve. Over about 20 seconds the error rate should fall from 47% to zero
+as replicas roll back. You can pause and resume the simulation. The diff stays historical.
 
 ## Optional voice demo
 Create a disposable public ElevenLabs conversational agent with no secrets or privileged tools.
@@ -62,6 +63,7 @@ The full offline suite (type drift, TypeScript, pytest, Playwright on desktop an
 
     npm test --prefix web
 
+`npm run perf --prefix web` prints advisory performance figures (docs/performance.md).
 It builds the app and starts its own API on 8100 and web on 3100. No agent, microphone or credits.
 The voice boundary is mocked, so a live call still needs checking by hand.
 After changing API models, run `npm run types --prefix web`.
