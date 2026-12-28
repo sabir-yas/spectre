@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { ConversationProvider } from "@elevenlabs/react";
+import { Charts, poolMarkers } from "../components/Charts";
 import { Evidence } from "../components/Evidence";
 import { Icon } from "../components/icons";
 import { IncidentHeader, Metrics } from "../components/Incident";
@@ -58,6 +59,17 @@ function Console() {
             onClick={() => ui.setView(view)}>{view[0].toUpperCase() + view.slice(1)}</button>)}
         </div>
         <Metrics run={run} />
+        <div className="middle">
+          <section className="panel chartpanel" aria-label="Telemetry">
+            <header><h2>Telemetry</h2><span className="faint mono">last 8 min</span>
+              <span className="legend">
+                <span><i style={{ ["--c" as string]: "var(--series-payments)" }} />payments</span>
+                <span><i style={{ ["--c" as string]: "var(--series-gateway)" }} />api-gateway</span>
+              </span></header>
+            <Charts history={run.history} tick={run.tick} markers={poolMarkers(run.history)}
+              cursor={ui.cursor} onCursor={ui.setCursor} />
+          </section>
+        </div>
         <Evidence run={run} ui={ui} />
       </>}
     </main>
