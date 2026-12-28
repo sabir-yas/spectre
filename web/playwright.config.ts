@@ -1,0 +1,26 @@
+import { defineConfig, devices } from "@playwright/test";
+
+const API = "http://127.0.0.1:8100";
+const WEB = "http://localhost:3100";
+
+export default defineConfig({
+  testDir: "./e2e",
+  fullyParallel: true,
+  use: { baseURL: WEB, trace: "retain-on-failure" },
+  projects: [
+    { name: "desktop", use: devices["Desktop Chrome"] },
+    { name: "mobile", use: devices["Pixel 7"] },
+  ],
+  // Own ports and never reuse, so tests can't hit a server you already have running.
+  webServer: [
+    {
+      command: "uv run --no-project python -m uvicorn api.main:app --host 127.0.0.1 --port 8100",
+      cwd: "..", url: `${API}/openapi.json`, env: { SPECTRE_ORIGIN: WEB }, reuseExistingServer: false,
+    },
+    {
+      command: "npx next build && npx next start --hostname localhost --port 3100",
+      url: WEB, timeout: 180_000, reuseExistingServer: false,
+      env: { NEXT_DIST_DIR: ".next-test", NEXT_PUBLIC_API_URL: API, NEXT_PUBLIC_VOICE_MOCK: "1", NEXT_PUBLIC_AGENT_ID: "" },
+    },
+  ],
+});
