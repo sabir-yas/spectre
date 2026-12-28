@@ -9,6 +9,7 @@ import { IncidentHeader, Metrics, Stale, Summary } from "../components/Incident"
 import { Approval } from "../components/Approval";
 import { Nav, Topbar } from "../components/Shell";
 import { VoiceRail } from "../components/VoiceRail";
+import { useDemo } from "../lib/demo";
 import { useFeed } from "../lib/feed";
 import { useIncident } from "../lib/incident";
 import { useUi, type View } from "../lib/ui";
@@ -39,16 +40,30 @@ function Console() {
     if (!busy && document.activeElement === document.body) work.current?.focus();
   }, [busy, run?.phase]);
 
-  async function start() {
+  async function freshRun() {
     if (!(await incident.start())) return false;
     ui.reset();
     feed.clear();
     return true;
   }
 
+  const demo = useDemo(createTools(host, "scripted"), { ref: incident.ref, live: incident.live, start: freshRun }, feed);
+  const playing = demo.status === "running" || demo.status === "waiting";
+
+  // Restarting by hand abandons the script; the script restarts through freshRun.
+  const start = () => { demo.stop(); return freshRun(); };
+
+  function toggleDemo() {
+    if (playing) return demo.stop();
+    voice.stop(); // scripted and live never run together
+    feed.clear();
+    demo.start();
+  }
+
   const session = voice.status === "connected" || voice.status === "connecting";
   async function toggleVoice() {
     if (!session && !incident.ref.current && !(await start())) return; // the agent needs an incident to talk about
+    demo.stop();
     voice.toggle();
   }
 
@@ -75,7 +90,10 @@ function Console() {
       {!run ? <div className="hero">
         <h1>Payment failures, live</h1>
         <p>A synthetic incident in a local sandbox. Investigate it by voice or by hand; only you can approve the fix.</p>
-        <div className="actions"><button className="btn primary" disabled={busy} onClick={start}>Start simulation</button></div>
+        <div className="actions">
+          <button className="btn primary" disabled={busy} onClick={start}>Start simulation</button>
+          <button className="btn" disabled={busy} onClick={toggleDemo}>Watch the guided demo</button>
+        </div>
       </div> : <>
         <IncidentHeader run={run}>
           <button className="btn" disabled={restartBlocked} onClick={start}>Restart simulation</button>
@@ -105,7 +123,7 @@ function Console() {
         <Evidence run={run} ui={ui} />
       </>}
     </main>
-    <VoiceRail voice={voice} demo="off" items={feed.items} busy={busy} onVoice={toggleVoice} onDemo={() => {}}>
+    <VoiceRail voice={voice} demo={demo.status} items={feed.items} busy={busy} onVoice={toggleVoice} onDemo={toggleDemo}>
       {run && <Approval run={run} busy={busy} stale={stale} focused={ui.focus === "approval"} onPropose={() => incident.propose()} onDecide={decide} />}
     </VoiceRail>
   </div>;

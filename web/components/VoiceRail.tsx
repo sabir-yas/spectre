@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
+import type { DemoStatus } from "../lib/demo";
 import type { FeedItem } from "../lib/feed";
 import { simTime } from "../lib/time";
 import type { Voice } from "../lib/voice";
 import { Icon } from "./icons";
 
 export type VoiceState = "idle" | "connecting" | "listening" | "thinking" | "speaking" | "error";
-export type DemoStatus = "off" | "running" | "waiting" | "done";
 
 const LABEL: Record<VoiceState, [string, string]> = {
   idle: ["Idle", "Start a session or play the demo"],
