@@ -27,7 +27,7 @@ test("README walkthrough", async ({ page, request }) => {
 test("voice tools see the latest state and cannot approve", async ({ page, request }) => {
   const id = await start(page);
   await button(page, "Start voice session").click(); // tools are captured here, as the SDK does
-  await expect(button(page, "End voice session")).toBeVisible();
+  await expect(page.getByTestId("stage")).toHaveAttribute("data-state", "listening");
   expect(await page.evaluate(() => Object.keys(window.spectreTools!).sort()))
     .toEqual(["inspect_incident", "propose_rollback", "show_diff", "show_logs"]);
 

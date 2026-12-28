@@ -88,6 +88,7 @@ export function useIncident() {
 
   return {
     ref, run, error, setError, pending, refresh, connection, attempt,
+    live: () => !stale.current,
     start: () => mutate("Starting simulation", async () => {
       put(await api.create());
       stale.current = false;

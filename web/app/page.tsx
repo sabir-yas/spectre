@@ -6,8 +6,10 @@ import { Evidence } from "../components/Evidence";
 import { Graph } from "../components/Graph";
 import { Icon } from "../components/icons";
 import { IncidentHeader, Metrics, Stale, Summary } from "../components/Incident";
-import { Approval, Rail } from "../components/Rail";
+import { Approval } from "../components/Approval";
 import { Nav, Topbar } from "../components/Shell";
+import { VoiceRail } from "../components/VoiceRail";
+import { useFeed } from "../lib/feed";
 import { useIncident } from "../lib/incident";
 import { useUi, type View } from "../lib/ui";
 import { createTools, useVoice } from "../lib/voice";
@@ -23,7 +25,12 @@ function Console() {
   const ui = useUi();
   const { run, error, pending, connection, attempt } = incident;
   const stale = Boolean(run) && connection === "reconnecting";
-  const voice = useVoice(createTools({ ref: incident.ref, refresh: incident.refresh, propose: () => incident.propose("voice"), show: ui.show }), incident.setError);
+  const feed = useFeed();
+  const host = {
+    ref: incident.ref, refresh: incident.refresh, live: incident.live, propose: incident.propose,
+    show: ui.show, setFilter: ui.setFilter, highlight: ui.highlight, begin: feed.begin,
+  };
+  const voice = useVoice(createTools(host, "voice"), (who, text) => feed.say(who, text, false, incident.ref.current?.tick));
   const busy = Boolean(pending);
   const work = useRef<HTMLElement>(null);
 
@@ -32,14 +39,31 @@ function Console() {
     if (!busy && document.activeElement === document.body) work.current?.focus();
   }, [busy, run?.phase]);
 
-  async function start() { if (await incident.start()) ui.reset(); }
+  async function start() {
+    if (!(await incident.start())) return false;
+    ui.reset();
+    feed.clear();
+    return true;
+  }
+
+  const session = voice.status === "connected" || voice.status === "connecting";
+  async function toggleVoice() {
+    if (!session && !incident.ref.current && !(await start())) return; // the agent needs an incident to talk about
+    voice.toggle();
+  }
+
+  function decide(decision: "approve" | "cancel", id: string) {
+    incident.decide(decision, id).then(done => {
+      if (done && decision === "approve") feed.note("Rollback approved by click", incident.ref.current!.tick);
+    });
+  }
 
   // Error rate changes every tick while recovering, so it is left out then to avoid chatter.
   const announcement = pending ? `${pending}…` : !run ? ""
     : connection === "reconnecting" ? "Live updates interrupted, reconnecting"
     : `payments ${run.phase}${run.phase === "recovering" ? "" : `, ${run.errors}% errors`}${
       run.phase === "pending" ? ". Rollback awaiting your approval" : ""}${run.paused ? ". Simulation paused" : ""}`;
-  const restartBlocked = busy || voice.status === "connected" || voice.status === "connecting";
+  const restartBlocked = busy || session;
 
   return <div className={`app ${stale ? "stale" : ""}`} data-view={ui.view}>
     <Topbar run={run} connection={connection} busy={busy} onPause={incident.togglePause} />
@@ -81,8 +105,8 @@ function Console() {
         <Evidence run={run} ui={ui} />
       </>}
     </main>
-    <Rail voice={voice} busy={busy}>
-      {run && <Approval run={run} busy={busy} stale={stale} focused={ui.focus === "approval"} onPropose={() => incident.propose()} onDecide={incident.decide} />}
-    </Rail>
+    <VoiceRail voice={voice} demo="off" items={feed.items} busy={busy} onVoice={toggleVoice} onDemo={() => {}}>
+      {run && <Approval run={run} busy={busy} stale={stale} focused={ui.focus === "approval"} onPropose={() => incident.propose()} onDecide={decide} />}
+    </VoiceRail>
   </div>;
 }

@@ -1,6 +1,5 @@
 import type { Run } from "../lib/api";
 import { simTime } from "../lib/time";
-import type { Voice } from "../lib/voice";
 import { Icon } from "./icons";
 import { starvedReplicas } from "./Graph";
 
@@ -41,17 +40,4 @@ export function Approval({ run, busy, stale, focused, onDecide, onPropose }: {
   return <section className={`approval ${focus}`} aria-label="Remediation">
     <button className="btn" disabled={blocked} onClick={onPropose}>Propose rollback</button>
   </section>;
-}
-
-export function Rail({ voice, busy, children }: { voice: Voice; busy: boolean; children?: React.ReactNode }) {
-  const connected = voice.status === "connected";
-  return <aside className="voice" aria-label="Voice assistant">
-    <div className="voicehead"><h2>Spectre voice</h2><span className="faint">ElevenLabs</span></div>
-    <div className="voiceactions">
-      <button className="btn start" disabled={!voice.available || busy || voice.status === "connecting"} onClick={voice.toggle}>
-        <Icon name="mic" />{connected ? "End voice session" : "Start voice session"}
-      </button>
-    </div>
-    {children}
-  </aside>;
 }

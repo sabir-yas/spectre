@@ -22,15 +22,19 @@ Give the agent no secrets, knowledge base, server tools or system tools beyond e
 The allowlist limits which web origins can connect. It is not authentication, so disable the agent after testing.
 
 ## Client tools
-Agent > Tools > Add Tool > Tool Type **Client**. Names are case sensitive. Add no parameters and tick
-**Wait for response** on all four. Do not create an approve or cancel tool.
+Agent > Tools > Add Tool > Tool Type **Client**. Names are case sensitive. Tick **Wait for response** on all
+four. `inspect_incident` and `show_logs` take optional parameters; the other two take none. Do not
+create an approve or cancel tool. The dashboard ignores any parameter value it does not recognise.
 
 ```json
 [
   {"type": "client", "name": "inspect_incident", "expects_response": true, "response_timeout_secs": 20,
-   "description": "Read the current run: phase, health, version, error rate, service metrics, recent logs and events. Call before answering any question about the incident, and again before saying it recovered."},
+   "description": "Read the current run: phase, health, version, error rate, service metrics, recent logs and events. Call before answering any question about the incident, and again before saying it recovered.",
+   "parameters": {"type": "object", "properties": {"service": {"type": "string", "description": "One of api-gateway, checkout, payments, database."}}}},
   {"type": "client", "name": "show_logs", "expects_response": true, "response_timeout_secs": 10,
-   "description": "Show the incident logs on the user's screen and return them."},
+   "description": "Show the incident logs on the user's screen, optionally filtered, and return them.",
+   "parameters": {"type": "object", "properties": {"service": {"type": "string", "description": "One of api-gateway, checkout, payments, database."},
+     "query": {"type": "string", "description": "Text the log lines must contain, such as PoolTimeout."}}}},
   {"type": "client", "name": "show_diff", "expects_response": true, "response_timeout_secs": 10,
    "description": "Show the deployment change on the user's screen and return it."},
   {"type": "client", "name": "propose_rollback", "expects_response": true, "response_timeout_secs": 20,
