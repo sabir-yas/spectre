@@ -2,7 +2,18 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 export const API = "http://127.0.0.1:8100";
 export const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
-export const rate = (page: Page) => page.getByRole("heading", { level: 2 });
+export const rate = (page: Page) => page.getByTestId("error-rate");
+export const incidentState = (page: Page) => page.getByTestId("status");
+export const clock = (page: Page) => page.getByTestId("clock");
+export const connection = (page: Page) => page.getByTestId("connection");
+export const evidence = (page: Page) => page.getByTestId("evidence");
+
+/** Opens an evidence tab, on whichever layout is showing. */
+export const open = (page: Page, tab: "Logs" | "Deploy diff" | "Timeline") =>
+  page.getByRole("tablist").isVisible().then(async visible => {
+    if (!visible) await button(page, "Evidence").click();
+    await page.getByRole("tab", { name: tab }).click();
+  });
 
 export async function start(page: Page): Promise<string> {
   await page.goto("/");

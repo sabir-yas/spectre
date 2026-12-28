@@ -1,68 +1,68 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { ConversationProvider } from "@elevenlabs/react";
+import { Evidence } from "../components/Evidence";
+import { Icon } from "../components/icons";
+import { IncidentHeader, Metrics } from "../components/Incident";
+import { Approval, Rail } from "../components/Rail";
+import { Nav, Topbar } from "../components/Shell";
 import { useIncident } from "../lib/incident";
-import { simTime } from "../lib/time";
-import { createTools, logLines, useVoice } from "../lib/voice";
+import { useUi, type View } from "../lib/ui";
+import { createTools, useVoice } from "../lib/voice";
 
 export default function Page() {
   return <ConversationProvider><Console /></ConversationProvider>;
 }
 
+const VIEWS: View[] = ["overview", "evidence", "voice"];
+
 function Console() {
   const incident = useIncident();
-  const { run, view, show, error, pending, connection } = incident;
-  const voice = useVoice(createTools(incident), incident.setError);
+  const ui = useUi();
+  const { run, error, pending, connection } = incident;
+  const voice = useVoice(createTools({ ref: incident.ref, refresh: incident.refresh, propose: incident.propose, show: ui.show }), incident.setError);
   const busy = Boolean(pending);
-  const panel = useRef<HTMLElement>(null);
+  const work = useRef<HTMLElement>(null);
 
   // The button just used may have been disabled or removed; don't strand keyboard users on <body>.
   useEffect(() => {
-    if (!busy && document.activeElement === document.body) panel.current?.focus();
+    if (!busy && document.activeElement === document.body) work.current?.focus();
   }, [busy, run?.phase]);
+
+  async function start() { if (await incident.start()) ui.reset(); }
 
   // Error rate changes every tick while recovering, so it is left out then to avoid chatter.
   const announcement = pending ? `${pending}…` : !run ? ""
     : connection === "reconnecting" ? "Live updates interrupted, reconnecting"
     : `payments ${run.phase}${run.phase === "recovering" ? "" : `, ${run.errors}% errors`}${
       run.phase === "pending" ? ". Rollback awaiting your approval" : ""}${run.paused ? ". Simulation paused" : ""}`;
+  const restartBlocked = busy || voice.status === "connected" || voice.status === "connecting";
 
-  return <main>
-    <header><strong>◈ &nbsp; SPECTRE</strong><small>LOCAL SANDBOX · SYNTHETIC DATA</small></header>
-    <section><small>INCIDENT LAB &nbsp; / &nbsp; 01</small>
-      <h1>Payment failures</h1>
-      <p>Investigate a spike in failed charges after a deployment.</p>
-      <button disabled={busy || voice.status === "connected" || voice.status === "connecting"} onClick={incident.start}>
-        {run ? "Restart simulation" : "Start simulation"} ↗</button>
-    </section>
-    <p role="status" className={pending ? "status" : "sr-only"}>{announcement}</p>
-    {error && <p role="alert">{error}</p>}
-    {run && <>
-      <div className="simbar">
-        <small>SIM {simTime(run.tick)} · {run.paused ? "PAUSED" : `${run.speed}× SPEED`}</small>
-        <small>{connection === "live" ? "● LIVE" : `○ ${connection.toUpperCase()}`}</small>
-        <button disabled={busy} onClick={incident.togglePause}>{run.paused ? "Resume" : "Pause"} simulation</button>
-      </div>
-      <article ref={panel} tabIndex={-1} aria-label="Incident" aria-busy={busy}>
-        <header><strong>payments · v{run.version}</strong>
-          <small>{run.phase.toUpperCase()} · {run.health.toUpperCase()}</small></header>
-        <h2>{run.errors}% <span>HTTP 503</span></h2>
-        {run.events.map((event, i) => <p key={i}>{event}</p>)}
-      </article>
-      <article aria-label="Evidence and actions">
-        <button aria-pressed={view === "logs"} onClick={() => show("logs")}>Incident logs</button>
-        <button aria-pressed={view === "diff"} onClick={() => show("diff")}>Deploy diff</button>
-        <pre>{view === "logs" ? logLines(run, 8).join("\n") : run.diff}</pre>
-        {run.phase === "pending" && run.proposal_id ? <>
-          <p>Restore payments to v2.3.1 in this simulation?</p>
-          <button key={run.proposal_id} disabled={busy} onClick={() => incident.decide("approve", run.proposal_id!)}>Approve rollback</button>
-          <button disabled={busy} onClick={() => incident.decide("cancel", run.proposal_id!)}>Cancel</button>
-        </> : run.phase === "degraded" && <button disabled={busy} onClick={incident.propose}>Propose rollback</button>}
-      </article>
-      {voice.available
-        ? <button disabled={busy || voice.status === "connecting"} onClick={voice.toggle}>
-            {voice.status === "connected" ? "End call" : "Talk to Spectre"} · {voice.status}</button>
-        : <p>Manual mode · Voice is optional</p>}
-    </>}
-  </main>;
+  return <div className="app" data-view={ui.view}>
+    <Topbar run={run} connection={connection} busy={busy} onPause={incident.togglePause} />
+    <Nav current={ui.view === "overview" ? "overview" : ui.tab}
+      onSelect={target => target === "overview" ? ui.setView("overview") : ui.show(target)} />
+    <main className="work" ref={work} tabIndex={-1} aria-label="Incident" aria-busy={busy}>
+      <p role="status" className="sr-only">{announcement}</p>
+      {error && <p role="alert" className="alert"><Icon name="alert" />{error}</p>}
+      {!run ? <div className="hero">
+        <h1>Payment failures, live</h1>
+        <p>A synthetic incident in a local sandbox. Investigate it by voice or by hand; only you can approve the fix.</p>
+        <div className="actions"><button className="btn primary" disabled={busy} onClick={start}>Start simulation</button></div>
+      </div> : <>
+        <IncidentHeader run={run}>
+          <button className="btn" disabled={restartBlocked} onClick={start}>Restart simulation</button>
+        </IncidentHeader>
+        <div className="mobiletabs" role="group" aria-label="View">
+          {VIEWS.map(view => <button key={view} aria-pressed={ui.view === view}
+            onClick={() => ui.setView(view)}>{view[0].toUpperCase() + view.slice(1)}</button>)}
+        </div>
+        <Metrics run={run} />
+        <Evidence run={run} ui={ui} />
+      </>}
+    </main>
+    <Rail voice={voice} busy={busy}>
+      {run && <Approval run={run} busy={busy} onPropose={incident.propose} onDecide={incident.decide} />}
+    </Rail>
+  </div>;
 }

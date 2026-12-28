@@ -3,7 +3,6 @@ import { api, ApiError, type Command, type Decision, type Run } from "./api";
 import { acceptSnapshot, reduce } from "./reducer";
 import { openStream, type Connection } from "./stream";
 
-export type View = "logs" | "diff";
 const GONE = "This simulation no longer exists, probably because the API restarted. Start a new one.";
 
 /** Run state. `ref` updates the moment a response arrives, so voice tools never read a stale render. */
@@ -11,7 +10,6 @@ export function useIncident() {
   const ref = useRef<Run | undefined>(undefined);
   const inFlight = useRef(false);
   const [run, setRun] = useState<Run>();
-  const [view, show] = useState<View>("logs");
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
   const [connection, setConnection] = useState<Connection>("connecting");
@@ -84,8 +82,8 @@ export function useIncident() {
   });
 
   return {
-    ref, run, view, show, error, setError, pending, refresh, connection,
-    start: () => mutate("Starting simulation", async () => { put(await api.create()); show("logs"); }),
+    ref, run, error, setError, pending, refresh, connection,
+    start: () => mutate("Starting simulation", async () => { put(await api.create()); }),
     propose: () => command("Requesting rollback", "propose"),
     togglePause: () => ref.current?.paused
       ? command("Resuming simulation", "resume") : command("Pausing simulation", "pause"),

@@ -1,0 +1,50 @@
+import type { Run } from "../lib/api";
+import { simTime } from "../lib/time";
+import { Icon, statusIcon } from "./icons";
+
+const SEVERITY = { healthy: "Healthy", degraded: "Degraded", critical: "Critical", recovering: "Recovering", recovered: "Resolved" };
+export const latest = (run: Run) => run.history.at(-1)!;
+export const payments = (run: Run) => latest(run).services.payments!;
+
+export function IncidentHeader({ run, children }: { run: Run; children?: React.ReactNode }) {
+  return <div className="incident">
+    <span className={`badge ${run.health}`} data-testid="status" data-state={`${run.phase} ${run.health}`}>
+      <Icon name={statusIcon(run.health)} />{SEVERITY[run.health]}
+    </span>
+    <h1>Payment failures</h1>
+    <p>payments v{run.version} · {simTime(run.tick).slice(0, 5)} simulated</p>
+    {children}
+  </div>;
+}
+
+function Spark({ values }: { values: number[] }) {
+  const max = Math.max(...values, 1), min = Math.min(...values, 0);
+  const points = values.map((v, i) => `${(i / Math.max(values.length - 1, 1)) * 100},${20 - ((v - min) / (max - min || 1)) * 18}`);
+  return <svg viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true">
+    <polyline points={points.join(" ")} fill="none" stroke="var(--tone)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+  </svg>;
+}
+
+export function Metrics({ run }: { run: Run }) {
+  const history = run.history.slice(-200), now = latest(run), p = payments(run);
+  const tone = (bad: boolean) => bad ? (run.phase === "recovering" ? "recovering" : "critical") : "healthy";
+  const cards = [
+    { label: "Charge error rate", value: run.errors, unit: "%", tone: tone(run.errors > 0),
+      series: history.map(s => s.services.payments!.error_pct), testid: "error-rate" },
+    { label: "p95 latency · payments", value: Math.round(p.p95_ms), unit: "ms", tone: tone(p.p95_ms > 250),
+      series: history.map(s => s.services.payments!.p95_ms) },
+    { label: "DB pool in use", value: now.pool_in_use, unit: `/ ${now.pool_size}`, tone: tone(now.pool_in_use / now.pool_size > 0.8),
+      series: history.map(s => s.pool_in_use / s.pool_size) },
+    { label: "Pool queue", value: Math.round(now.pool_waiting), unit: "req", tone: tone(now.pool_waiting > 0),
+      series: history.map(s => s.pool_waiting) },
+    { label: "Gateway requests", value: Math.round(now.services["api-gateway"]!.rps), unit: "rps", tone: "healthy",
+      series: history.map(s => s.services["api-gateway"]!.rps) },
+  ];
+  return <section className="strip" aria-label="Live metrics">
+    {cards.map(card => <div key={card.label} className={`metric ${card.tone}`}>
+      <h2>{card.label}</h2>
+      <span className="value" data-testid={card.testid}>{card.value}<small>{card.unit}</small></span>
+      <Spark values={card.series} />
+    </div>)}
+  </section>;
+}

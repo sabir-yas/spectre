@@ -1,5 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { advance, button, rate, start } from "./helpers";
+import { advance, button, clock, connection, incidentState, open, rate, start } from "./helpers";
 
 type Proxy = { urls: string[]; block: boolean; drop: number; copies: number; live?: WebSocketRoute };
 
@@ -19,7 +19,6 @@ async function proxy(page: Page): Promise<Proxy> {
   return state;
 }
 
-const clock = (page: Page) => page.getByText(/^SIM /);
 const time = (tick: number) => new Date(Date.UTC(2000, 0, 1, 8, 57, tick * 2)).toISOString().slice(11, 19);
 const afterParam = (url: string) => Number(new URL(url).searchParams.get("after"));
 
@@ -35,10 +34,11 @@ test("duplicated messages apply once", async ({ page, request }) => {
   const id = await start(page);
   await button(page, "Propose rollback").click();
   await button(page, "Approve rollback").click();
-  await expect(page.getByText("RECOVERING · RECOVERING")).toBeVisible(); // or time moves before the approval lands
+  await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering"); // or time moves before the approval lands
   const run = await advance(request, id, 80);
   await expect(rate(page)).toContainText("0%");
   await expect(clock(page)).toContainText(time(run.tick));
+  await open(page, "Timeline");
   await expect(page.getByText("checks passed")).toHaveCount(1);
   await expect(page.getByText("rate reached")).toHaveCount(1);
 });
@@ -46,7 +46,7 @@ test("duplicated messages apply once", async ({ page, request }) => {
 test("a lost message is detected and recovered", async ({ page, request }) => {
   const network = await proxy(page);
   const id = await start(page);
-  await expect(page.getByText("● LIVE")).toBeVisible();
+  await expect(connection(page)).toContainText("Live");
   network.drop = 1;
   await advance(request, id, 1); // lost
   await expect.poll(() => network.drop).toBe(0);
@@ -59,14 +59,14 @@ test("a lost message is detected and recovered", async ({ page, request }) => {
 test("reconnects and replays what it missed", async ({ page, request }) => {
   const network = await proxy(page);
   const id = await start(page);
-  await expect(page.getByText("● LIVE")).toBeVisible();
+  await expect(connection(page)).toContainText("Live");
   network.block = true;
   await network.live!.close();
-  await expect(page.getByText("○ RECONNECTING")).toBeVisible();
+  await expect(connection(page)).toContainText("Reconnecting");
   const run = await advance(request, id, 30);
   network.block = false;
   await expect(clock(page)).toContainText(time(run.tick));
-  await expect(page.getByText("● LIVE")).toBeVisible();
+  await expect(connection(page)).toContainText("Live");
   expect(afterParam(network.urls.at(-1)!)).toBeGreaterThan(0); // resumed, not restarted
 });
 
@@ -88,7 +88,7 @@ test("a late REST response cannot rewind the dashboard", async ({ page, request 
   await expect(rate(page)).toContainText("0%"); // delivered by the stream
   // The stream would repair a rewind within moments, so record one instead of looking afterwards.
   await page.evaluate(() => new MutationObserver(() => {
-    if (document.querySelector("h2")?.textContent?.startsWith("47%")) document.body.dataset.rewound = "yes";
+    if (document.querySelector("[data-testid=error-rate]")?.textContent?.startsWith("47%")) document.body.dataset.rewound = "yes";
   }).observe(document.body, { subtree: true, childList: true, characterData: true }));
   const late = page.waitForResponse("**/approve");
   release();
@@ -107,12 +107,12 @@ test("the server forgetting a run ends the stream with an explanation", async ({
 
 test("pause and resume are shown and honoured", async ({ page, request }) => {
   const id = await start(page);
-  await expect(clock(page)).toContainText("5× SPEED");
+  await expect(clock(page)).toContainText("5×");
   await button(page, "Pause simulation").click();
-  await expect(clock(page)).toContainText("PAUSED");
+  await expect(clock(page)).toContainText("paused");
   const frozen = await advance(request, id, 10);
   await expect(clock(page)).toContainText(time(frozen.tick));
-  await expect(page.getByText("● LIVE")).toBeVisible();
+  await expect(connection(page)).toContainText("Live");
   await button(page, "Resume simulation").click();
   const run = await advance(request, id, 10);
   expect(run.tick).toBe(frozen.tick + 10);

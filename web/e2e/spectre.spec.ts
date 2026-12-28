@@ -1,37 +1,38 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Tools } from "../lib/voice";
-import { advance, button, rate, start } from "./helpers";
+import { advance, button, evidence, incidentState, open, rate, start } from "./helpers";
 
 const call = (page: Page, tool: keyof Tools) => page.evaluate(name => window.spectreTools![name](), tool);
 const inspect = async (page: Page) => JSON.parse(await call(page, "inspect_incident"));
 
 test("README walkthrough", async ({ page, request }) => {
   const id = await start(page);
-  await button(page, "Deploy diff").click();
-  await expect(page.locator("pre")).toContainText("DB_POOL_SIZE");
-  await button(page, "Incident logs").click();
-  await expect(page.locator("pre")).toContainText("PoolTimeout");
+  await open(page, "Deploy diff");
+  await expect(evidence(page)).toContainText("DB_POOL_SIZE");
+  await open(page, "Logs");
+  await expect(evidence(page)).toContainText("PoolTimeout");
   await button(page, "Propose rollback").click();
   await button(page, "Cancel").click();
-  await expect(page.getByText("Request cancelled")).toBeVisible();
+  await open(page, "Timeline");
+  await expect(evidence(page).getByText("Request cancelled")).toBeVisible();
   await button(page, "Propose rollback").click();
   await button(page, "Approve rollback").click();
-  await expect(page.getByText("RECOVERING · RECOVERING")).toBeVisible();
+  await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering");
   await expect(rate(page)).toContainText("47%");
   await advance(request, id, 80);
   await expect(rate(page)).toContainText("0%");
-  await expect(page.getByText("checks passed")).toBeVisible();
+  await expect(evidence(page).getByText("checks passed")).toBeVisible();
 });
 
 test("voice tools see the latest state and cannot approve", async ({ page, request }) => {
   const id = await start(page);
-  await button(page, /Talk to Spectre/).click(); // tools are captured here, as the SDK does
-  await expect(button(page, /End call/)).toBeVisible();
+  await button(page, "Start voice session").click(); // tools are captured here, as the SDK does
+  await expect(button(page, "End voice session")).toBeVisible();
   expect(await page.evaluate(() => Object.keys(window.spectreTools!).sort()))
     .toEqual(["inspect_incident", "propose_rollback", "show_diff", "show_logs"]);
 
   expect(await call(page, "show_diff")).toContain("DB_POOL_SIZE");
-  await expect(page.locator("pre")).toContainText("DB_POOL_SIZE");
+  await expect(evidence(page)).toContainText("DB_POOL_SIZE");
   expect(await call(page, "show_logs")).toContain("PoolTimeout");
 
   const proposed = await call(page, "propose_rollback");
@@ -41,7 +42,7 @@ test("voice tools see the latest state and cannot approve", async ({ page, reque
   expect((await inspect(page)).phase).toBe("pending");
 
   await button(page, "Approve rollback").click();
-  await expect(page.getByText("RECOVERING · RECOVERING")).toBeVisible();
+  await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering");
   expect(await inspect(page)).toMatchObject({ phase: "recovering", errors: 47 });
   await advance(request, id, 80);
   await expect(rate(page)).toContainText("0%");
@@ -74,9 +75,9 @@ test("a stale tab cannot approve a newer proposal", async ({ page, request }) =>
 
   await button(page, "Approve rollback").click();
   await expect(page.locator("[role=alert]:not(#__next-route-announcer__)")).toContainText("out of date");
-  await expect(page.getByText("PENDING · CRITICAL")).toBeVisible(); // nothing was approved
+  await expect(incidentState(page)).toHaveAttribute("data-state", "pending critical"); // nothing was approved
   await button(page, "Approve rollback").click(); // the refreshed, current proposal
-  await expect(page.getByText("RECOVERING · RECOVERING")).toBeVisible();
+  await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering");
 });
 
 test("a lost response is reconciled with the server", async ({ page }) => {
@@ -84,7 +85,7 @@ test("a lost response is reconciled with the server", async ({ page }) => {
   await button(page, "Propose rollback").click();
   await page.route("**/approve", async route => { await route.fetch(); await route.abort(); });
   await button(page, "Approve rollback").click();
-  await expect(page.getByText("RECOVERING · RECOVERING")).toBeVisible();
+  await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering");
 });
 
 test("an API restart is explained and recoverable", async ({ page }) => {
@@ -109,17 +110,21 @@ test("an unreachable API is reported without losing the run", async ({ page }) =
 test("keyboard only", async ({ page, request }) => {
   await page.goto("/");
   const created = page.waitForResponse(r => r.url().endsWith("/runs"));
-  const press = async (name: string | RegExp) => {
-    const target = button(page, name);
-    for (let i = 0; i < 20 && !(await target.evaluate(el => el === document.activeElement)); i++)
+  const press = async (name: string | RegExp, target = button(page, name)) => {
+    for (let i = 0; i < 40 && !(await target.evaluate(el => el === document.activeElement)); i++)
       await page.keyboard.press("Tab");
     await expect(target).toBeFocused();
     await page.keyboard.press("Enter");
   };
-  const incident = page.getByRole("article", { name: "Incident" });
+  const incident = page.getByRole("main", { name: "Incident" });
   await press(/Start simulation/);
   await expect(rate(page)).toContainText("47%");
-  await press("Deploy diff");
+  if (await button(page, "Deploy diff").isVisible()) await press("Deploy diff"); // the section rail
+  else { // phone layout: open the Evidence view, then its tab
+    await press("Evidence");
+    await press("Deploy diff", page.getByRole("tab", { name: "Deploy diff" }));
+  }
+  await expect(evidence(page)).toContainText("DB_POOL_SIZE");
   await press("Propose rollback");
   await expect(incident).toBeFocused(); // never stranded on <body>, never auto-focused on Approve
   await press("Approve rollback");

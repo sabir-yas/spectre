@@ -1,6 +1,6 @@
 /* Advisory: prints numbers and asserts only that samples were collected. */
 import { expect, test, type WebSocketRoute } from "@playwright/test";
-import { button, rate } from "./helpers";
+import { button, connection, rate } from "./helpers";
 
 const percentile = (values: number[], p: number) =>
   [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))];
@@ -24,7 +24,7 @@ test("event to paint", async ({ page }) => {
             observer.disconnect();
             requestAnimationFrame(() => setTimeout(() => window.paints.push(Date.now() - message.sent_at)));
           });
-          observer.observe(document.querySelector("main")!, { subtree: true, childList: true, characterData: true });
+          observer.observe(document.querySelector(".app")!, { subtree: true, childList: true, characterData: true });
         });
       }
     };
@@ -50,13 +50,13 @@ test("reconnect after connectivity returns", async ({ page }) => {
   await button(page, /Start simulation/).click();
   const times: number[] = [];
   for (let i = 0; i < 20; i++) {
-    await expect(page.getByText("● LIVE")).toBeVisible();
+    await expect(connection(page)).toContainText("Live");
     blocked = true;
     await live!.close();
     await page.waitForTimeout(3000 + (i % 10) * 200); // vary where in the backoff the network returns
     blocked = false;
     const back = Date.now();
-    await expect(page.getByText("● LIVE")).toBeVisible();
+    await expect(connection(page)).toContainText("Live");
     times.push(Date.now() - back);
   }
   report("reconnect", times);

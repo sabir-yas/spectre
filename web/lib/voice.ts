@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { useConversation } from "@elevenlabs/react";
 import type { Run } from "./api";
 import { simTime } from "./time";
-import type { View } from "./incident";
+import type { Tab } from "./ui";
 
 /** What an agent may touch. There is deliberately no approve or cancel here. */
 export type ToolHost = {
   ref: { readonly current: Run | undefined };
   refresh: () => Promise<Run | undefined>;
-  show: (view: View) => void;
+  show: (tab: Tab) => void;
   propose: () => Promise<boolean>;
 };
 
