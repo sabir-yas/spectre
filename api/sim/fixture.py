@@ -7,7 +7,7 @@ from .run import Simulation
 simulation = Simulation("fixture", 7, 5)
 simulation.advance(HISTORY_TICKS)
 start = simulation.state.model_dump(mode="json")
-simulation.command("propose", "p1")
+simulation.command("propose", "p1", "voice")
 simulation.command("pause")
 simulation.command("resume")
 simulation.command("approve", "p1")

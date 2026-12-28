@@ -99,15 +99,11 @@ export function Charts({ history, tick, markers, cursor, onCursor }: {
   </div>;
 }
 
-/** Where the pool actually changed size, read from the samples. */
+/** Where a replica lost its pool, read from the samples. */
 export function poolMarkers(history: Sample[]): Marker[] {
-  const changes = history.slice(1).flatMap((s, i) => {
-    const before = history[i].pool_size;
-    return s.pool_size === before ? [] : [{ tick: s.tick, down: s.pool_size < before }];
-  });
-  const firstDown = changes.find(c => c.down), firstUp = changes.find(c => !c.down);
-  return changes.filter(c => c.down || c === firstUp).map(c => ({
-    tick: c.tick, color: c.down ? "var(--warning)" : "var(--healthy)",
-    label: c === firstDown ? "▲ deploy v2.3.2" : c === firstUp ? "▼ rollback" : undefined,
-  }));
+  return history.slice(1).filter((s, i) => s.pool_size < history[i].pool_size).map((s, i) =>
+    ({ tick: s.tick, color: "var(--warning)", label: i ? undefined : "▲ deploy v2.3.2" }));
 }
+
+export const approvalMarkers = (run: Run): Marker[] => run.events.filter(e => e.kind === "approve")
+  .map(e => ({ tick: e.tick, color: "var(--healthy)", label: "▼ rollback" }));

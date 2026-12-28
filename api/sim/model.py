@@ -9,6 +9,8 @@ LOG_LIMIT = 200
 
 ServiceName = Literal["api-gateway", "checkout", "payments", "database"]
 Source = Literal["api-gateway", "checkout", "payments", "database", "operator", "simulator"]
+# Who asked. Claimed by the client, so it is a record, not proof; see docs/decisions.md.
+Origin = Literal["system", "manual", "voice", "scripted"]
 Phase = Literal["degraded", "pending", "recovering", "recovered"]
 Health = Literal["healthy", "degraded", "critical", "recovering", "recovered"]
 
@@ -35,6 +37,13 @@ class LogLine(BaseModel):
     message: str
 
 
+class TimelineEntry(BaseModel):
+    tick: int
+    kind: Literal["deploy", "alert", "request", "approve", "cancel", "recovered"]
+    origin: Origin
+    text: str
+
+
 class RunFields(BaseModel):
     """The scalar part of a run. A run.changed event carries all of it."""
     revision: int
@@ -51,7 +60,7 @@ class Run(RunFields):
     tick: int
     errors: int
     speed: float
-    events: list[str]
+    events: list[TimelineEntry]
     logs: list[LogLine]
     diff: str
     history: list[Sample]
@@ -63,6 +72,7 @@ class Envelope(BaseModel):
     seq: int
     tick: int
     source: Source
+    origin: Origin = "system"
 
 
 class MetricsEvent(Envelope):
@@ -77,7 +87,7 @@ class LogEvent(Envelope):
 
 class TimelineEvent(Envelope):
     type: Literal["timeline.added"] = "timeline.added"
-    payload: str
+    payload: TimelineEntry
 
 
 class RunEvent(Envelope):

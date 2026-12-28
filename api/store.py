@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from .messages import EventsMessage, SnapshotMessage
 from .sim import engine
-from .sim.model import Run
+from .sim.model import Origin, Run
 from .sim.run import MAX_TICKS, Simulation
 
 MAX_RUNS = 100  # ponytail: oldest run is evicted; per-user quotas and a TTL before hosting
@@ -45,12 +45,13 @@ class Store:
         with self._lock:
             return self._copy(self._get(key))
 
-    def command(self, key: str, name: str, proposal_id: str | None = None) -> Run:
+    def command(self, key: str, name: str, proposal_id: str | None = None,
+                origin: Origin = "manual") -> Run:
         with self._lock:
             simulation = self._get(key)
             if name == "propose":
                 proposal_id = uuid4().hex  # unguessable, unlike anything derived from the seed
-            simulation.command(name, proposal_id)
+            simulation.command(name, proposal_id, origin)
             return self._copy(simulation)
 
     def since(self, key: str, after: int) -> SnapshotMessage | EventsMessage | None:

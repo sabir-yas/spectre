@@ -78,3 +78,15 @@ def test_exactly_one_concurrent_approval_wins():
             codes = sorted(pool.map(approve, range(workers)))
         assert codes == [200] + [409] * (workers - 1)
         assert len(client.get(url).json()["events"]) == 4
+
+
+def test_api_records_origin_and_refuses_non_human_approval():
+    url = start()
+    body = {"proposal_id": client.post(url + "/propose", json={"origin": "scripted"}).json()["proposal_id"]}
+    assert client.get(url).json()["events"][-1]["origin"] == "scripted"
+    for origin in ("voice", "scripted"):
+        assert client.post(url + "/approve", json={**body, "origin": origin}).status_code == 409
+    assert client.post(url + "/approve", json={**body, "origin": "admin"}).status_code == 422
+    assert client.post(url + "/propose", json={"origin": "system"}).status_code == 422
+    assert client.get(url).json()["phase"] == "pending"
+    assert client.post(url + "/approve", json=body).status_code == 200

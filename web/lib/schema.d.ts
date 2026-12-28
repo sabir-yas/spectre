@@ -142,8 +142,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Actor */
+        Actor: {
+            /**
+             * Origin
+             * @default manual
+             * @enum {string}
+             */
+            origin: "manual" | "voice" | "scripted";
+        };
         /** Decision */
         Decision: {
+            /**
+             * Origin
+             * @default manual
+             * @enum {string}
+             */
+            origin: "manual" | "voice" | "scripted";
             /** Proposal Id */
             proposal_id: string;
         };
@@ -198,6 +213,12 @@ export interface components {
              */
             source: "api-gateway" | "checkout" | "payments" | "database" | "operator" | "simulator";
             /**
+             * Origin
+             * @default system
+             * @enum {string}
+             */
+            origin: "system" | "manual" | "voice" | "scripted";
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -241,6 +262,12 @@ export interface components {
              */
             source: "api-gateway" | "checkout" | "payments" | "database" | "operator" | "simulator";
             /**
+             * Origin
+             * @default system
+             * @enum {string}
+             */
+            origin: "system" | "manual" | "voice" | "scripted";
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -278,7 +305,7 @@ export interface components {
             /** Speed */
             speed: number;
             /** Events */
-            events: string[];
+            events: components["schemas"]["TimelineEntry"][];
             /** Logs */
             logs: components["schemas"]["LogLine"][];
             /** Diff */
@@ -305,6 +332,12 @@ export interface components {
              * @enum {string}
              */
             source: "api-gateway" | "checkout" | "payments" | "database" | "operator" | "simulator";
+            /**
+             * Origin
+             * @default system
+             * @enum {string}
+             */
+            origin: "system" | "manual" | "voice" | "scripted";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -376,6 +409,23 @@ export interface components {
             kind: "snapshot";
             run: components["schemas"]["Run"];
         };
+        /** TimelineEntry */
+        TimelineEntry: {
+            /** Tick */
+            tick: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "deploy" | "alert" | "request" | "approve" | "cancel" | "recovered";
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "system" | "manual" | "voice" | "scripted";
+            /** Text */
+            text: string;
+        };
         /** TimelineEvent */
         TimelineEvent: {
             /**
@@ -396,12 +446,17 @@ export interface components {
              */
             source: "api-gateway" | "checkout" | "payments" | "database" | "operator" | "simulator";
             /**
+             * Origin
+             * @default system
+             * @enum {string}
+             */
+            origin: "system" | "manual" | "voice" | "scripted";
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "timeline.added";
-            /** Payload */
-            payload: string;
+            payload: components["schemas"]["TimelineEntry"];
         };
         /** ValidationError */
         ValidationError: {
@@ -485,7 +540,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Actor"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

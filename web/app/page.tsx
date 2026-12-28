@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { ConversationProvider } from "@elevenlabs/react";
-import { Charts, poolMarkers } from "../components/Charts";
+import { approvalMarkers, Charts, poolMarkers } from "../components/Charts";
 import { Evidence } from "../components/Evidence";
 import { Graph } from "../components/Graph";
 import { Icon } from "../components/icons";
@@ -22,7 +22,7 @@ function Console() {
   const incident = useIncident();
   const ui = useUi();
   const { run, error, pending, connection } = incident;
-  const voice = useVoice(createTools({ ref: incident.ref, refresh: incident.refresh, propose: incident.propose, show: ui.show }), incident.setError);
+  const voice = useVoice(createTools({ ref: incident.ref, refresh: incident.refresh, propose: () => incident.propose("voice"), show: ui.show }), incident.setError);
   const busy = Boolean(pending);
   const work = useRef<HTMLElement>(null);
 
@@ -67,7 +67,7 @@ function Console() {
                 <span><i style={{ ["--c" as string]: "var(--series-payments)" }} />payments</span>
                 <span><i style={{ ["--c" as string]: "var(--series-gateway)" }} />api-gateway</span>
               </span></header>
-            <Charts history={run.history} tick={run.tick} markers={poolMarkers(run.history)}
+            <Charts history={run.history} tick={run.tick} markers={[...poolMarkers(run.history), ...approvalMarkers(run)]}
               cursor={ui.cursor} onCursor={ui.setCursor} />
           </section>
           <section className="panel graphpanel" aria-label="Dependencies">
@@ -79,7 +79,7 @@ function Console() {
       </>}
     </main>
     <Rail voice={voice} busy={busy}>
-      {run && <Approval run={run} busy={busy} onPropose={incident.propose} onDecide={incident.decide} />}
+      {run && <Approval run={run} busy={busy} onPropose={() => incident.propose()} onDecide={incident.decide} />}
     </Rail>
   </div>;
 }

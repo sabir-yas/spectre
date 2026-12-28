@@ -7,15 +7,13 @@ fail. Rollback reverses it replica by replica. The database itself stays healthy
 The only randomness is a small traffic jitter derived from (seed, tick).
 """
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
 from random import Random
 
-from .model import LogLine, RunFields, Sample, ServiceMetrics
+from .model import LogLine, Origin, RunFields, Sample, ServiceMetrics, TimelineEntry
 
 TICK_SECONDS = 2
 DEFAULT_SEED = 7
 HISTORY_TICKS = 240  # 08:57:00 -> 09:05:00
-START = datetime(2000, 1, 1, 8, 57)
 DEPLOY_STEPS = (90, 120, 150, 210)  # one replica each; the last lands at 09:04
 ROLLBACK_EVERY = 8  # ticks per replica
 STABLE_TICKS = 15  # clean ticks after rollback before calling it recovered
@@ -46,17 +44,14 @@ class Sim:
 Output = tuple[str, str, object]  # (event type, source, payload)
 
 
-def clock(tick: int) -> str:
-    return (START + timedelta(seconds=tick * TICK_SECONDS)).strftime("%H:%M")
-
-
 def _changed(sim: Sim, **changes) -> tuple[Sim, list[Output]]:
     fields = sim.fields.model_copy(update=changes)
     return replace(sim, fields=fields), [("run.changed", "simulator", fields)]
 
 
-def _note(tick: int, text: str, source: str = "simulator") -> Output:
-    return ("timeline.added", source, f"{clock(tick)}  {text}")
+def _note(tick: int, kind: str, text: str, origin: Origin = "system") -> Output:
+    source = "simulator" if origin == "system" else "operator"
+    return ("timeline.added", source, TimelineEntry(tick=tick, kind=kind, origin=origin, text=text))
 
 
 def _metrics(rps: float, error: float, p95: float) -> ServiceMetrics:
@@ -74,7 +69,7 @@ def step(sim: Sim) -> tuple[Sim, list[Output]]:
         if tick in DEPLOY_STEPS:
             updated += 1
             if updated == 1:
-                out.append(_note(tick, "payments deployed v2.3.2"))
+                out.append(_note(tick, "deploy", "payments deployed v2.3.2"))
     elif updated and (tick - sim.rollback_at) % ROLLBACK_EVERY == 0:
         updated -= 1
 
@@ -130,12 +125,12 @@ def step(sim: Sim) -> tuple[Sim, list[Output]]:
         if health != sim.fields.health:
             changes["health"] = health
         if tick == DEPLOY_STEPS[-1] + 1:  # the first full tick with every replica starved
-            out.append(_note(tick, f"HTTP 503 rate reached {int(error + 0.5)}%"))
+            out.append(_note(tick, "alert", f"HTTP 503 rate reached {int(error + 0.5)}%"))
     elif sim.fields.phase == "recovering":
         clean = sim.clean + 1 if updated == 0 and error == 0 and queue == 0 else 0
         sim = replace(sim, clean=clean)
         if clean >= STABLE_TICKS:
-            out.append(_note(tick, "Sandbox restored v2.3.1 • checks passed"))
+            out.append(_note(tick, "recovered", "Sandbox restored v2.3.1 • checks passed"))
             changes.update(phase="recovered", health="recovered", version="2.3.1",
                            revision=sim.fields.revision + 1)
 
@@ -149,8 +144,11 @@ class Refused(Exception):
     """The command does not fit the current state."""
 
 
-def command(sim: Sim, name: str, proposal_id: str | None = None) -> tuple[Sim, list[Output]]:
+def command(sim: Sim, name: str, proposal_id: str | None = None,
+            origin: Origin = "manual") -> tuple[Sim, list[Output]]:
     """propose, approve, cancel, pause or resume. proposal_id is chosen by the caller."""
+    if name in ("approve", "cancel") and origin != "manual":
+        raise Refused("Only a person can approve or cancel")
     fields = sim.fields
     revision = fields.revision + 1
     if name in ("pause", "resume"):
@@ -159,14 +157,14 @@ def command(sim: Sim, name: str, proposal_id: str | None = None) -> tuple[Sim, l
         if fields.phase != "degraded":
             raise Refused("Invalid transition")
         sim, out = _changed(sim, phase="pending", proposal_id=proposal_id, revision=revision)
-        return sim, [_note(sim.tick, "Rollback to v2.3.1 requested", "operator"), *out]
+        return sim, [_note(sim.tick, "request", "Rollback to v2.3.1 requested", origin), *out]
     if fields.phase != "pending" or fields.proposal_id != proposal_id:
         raise Refused("Proposal is no longer current")
     if name == "cancel":
         sim, out = _changed(sim, phase="degraded", proposal_id=None, revision=revision)
-        return sim, [_note(sim.tick, "Request cancelled", "operator"), *out]
+        return sim, [_note(sim.tick, "cancel", "Request cancelled", origin), *out]
     if name == "approve":
         sim, out = _changed(replace(sim, rollback_at=sim.tick), phase="recovering",
                             health="recovering", proposal_id=None, revision=revision)
-        return sim, [_note(sim.tick, "Rollback to v2.3.1 approved", "operator"), *out]
+        return sim, [_note(sim.tick, "approve", "Rollback to v2.3.1 approved", origin), *out]
     raise Refused("Unknown command")

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type Command, type Decision, type Run } from "./api";
+import { api, ApiError, type Command, type Decision, type Origin, type Run } from "./api";
 import { acceptSnapshot, reduce } from "./reducer";
 import { openStream, type Connection } from "./stream";
 
@@ -77,14 +77,14 @@ export function useIncident() {
     }
   }
 
-  const command = (label: string, name: Command) => mutate(label, async () => {
-    if (ref.current) accept(await api.command(ref.current.id, name));
+  const command = (label: string, name: Command, origin?: Origin) => mutate(label, async () => {
+    if (ref.current) accept(await api.command(ref.current.id, name, origin));
   });
 
   return {
     ref, run, error, setError, pending, refresh, connection,
     start: () => mutate("Starting simulation", async () => { put(await api.create()); }),
-    propose: () => command("Requesting rollback", "propose"),
+    propose: (origin: Origin = "manual") => command("Requesting rollback", "propose", origin),
     togglePause: () => ref.current?.paused
       ? command("Resuming simulation", "resume") : command("Pausing simulation", "pause"),
     // proposalId comes from the render the user clicked, never from the latest state.

@@ -74,7 +74,7 @@ def test_health_progression_and_gradual_recovery():
     assert pools == sorted(pools) and pools[-1] == 40
     assert errors.index(0) < len(errors) - 1  # must stay clean before "recovered"
     assert simulation.state.health == "recovered" and simulation.state.version == "2.3.1"
-    assert simulation.state.events[-1].endswith("checks passed")
+    assert simulation.state.events[-1].text.endswith("checks passed")
 
 
 def test_refused_commands_leave_no_trace():
@@ -93,7 +93,7 @@ def test_replay_has_no_divergence():
     live.command("cancel", "a")
     live.command("pause")
     live.command("resume")
-    live.command("propose", "b")
+    live.command("propose", "b", "scripted")
     live.command("approve", "b")
     live.advance(80)
     rebuilt = replay("run", 3, 5, live.commands, live.sim.tick)
@@ -126,3 +126,24 @@ def test_fold_rejects_gaps_and_duplicates():
     live = started()
     with pytest.raises(ValueError):
         apply(live.state, live.log[-1])
+
+
+@pytest.mark.parametrize("origin", ["voice", "scripted", "system"])
+def test_only_a_person_can_approve_or_cancel(origin):
+    simulation = started()
+    simulation.command("propose", "p1", origin if origin != "system" else "voice")
+    seq = simulation.state.seq
+    for name in ("approve", "cancel"):
+        with pytest.raises(engine.Refused):
+            simulation.command(name, "p1", origin)
+    assert (simulation.state.seq, simulation.state.phase) == (seq, "pending")
+
+
+def test_origin_is_recorded_on_events_and_timeline():
+    simulation = started()
+    events = simulation.command("propose", "p1", "voice")
+    assert {e.origin for e in events} == {"voice"}
+    simulation.command("approve", "p1")
+    assert [(e.kind, e.origin) for e in simulation.state.events] == [
+        ("deploy", "system"), ("alert", "system"), ("request", "voice"), ("approve", "manual")]
+    assert {e.origin for e in simulation.advance(3)} == {"system"}

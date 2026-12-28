@@ -3,6 +3,8 @@ import asyncio
 import os
 from contextlib import asynccontextmanager
 
+from typing import Literal
+
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -49,7 +51,11 @@ def refused(_: Request, error: Refused):
     return JSONResponse({"detail": str(error)}, status_code=409)
 
 
-class Decision(BaseModel):
+class Actor(BaseModel):
+    origin: Literal["manual", "voice", "scripted"] = "manual"
+
+
+class Decision(Actor):
     proposal_id: str
 
 
@@ -64,18 +70,18 @@ def read(key: str) -> Run:
 
 
 @app.post("/runs/{key}/propose")
-def propose(key: str) -> Run:
-    return store.command(key, "propose")
+def propose(key: str, actor: Actor | None = None) -> Run:
+    return store.command(key, "propose", origin=actor.origin if actor else "manual")
 
 
 @app.post("/runs/{key}/approve")
 def approve(key: str, decision: Decision) -> Run:
-    return store.command(key, "approve", decision.proposal_id)
+    return store.command(key, "approve", decision.proposal_id, decision.origin)
 
 
 @app.post("/runs/{key}/cancel")
 def cancel(key: str, decision: Decision) -> Run:
-    return store.command(key, "cancel", decision.proposal_id)
+    return store.command(key, "cancel", decision.proposal_id, decision.origin)
 
 
 @app.post("/runs/{key}/pause")

@@ -44,3 +44,28 @@ test("selecting a service filters the logs to it", async ({ page }) => {
   await expect(evidence(page)).toContainText("POST /charge");
   await expect(evidence(page)).not.toContainText("PoolTimeout");
 });
+
+test("logs can be searched and filtered", async ({ page }) => {
+  await start(page);
+  await open(page, "Logs");
+  await page.getByRole("searchbox", { name: "Search logs" }).fill("pooltimeout");
+  await expect(evidence(page).locator("mark").first()).toHaveText("PoolTimeout");
+  await expect(evidence(page)).not.toContainText("POST /charge");
+  await page.getByRole("searchbox", { name: "Search logs" }).fill("no such line (");
+  await expect(evidence(page)).toContainText("No log lines match");
+  await page.getByRole("searchbox", { name: "Search logs" }).fill("");
+  await page.getByRole("combobox", { name: "Service" }).selectOption("payments");
+  await button(page, "Errors only").click();
+  await expect(evidence(page)).not.toContainText("rollout");
+});
+
+test("the timeline records who acted and moves the chart cursor", async ({ page }) => {
+  await start(page);
+  await button(page, "Propose rollback").click();
+  await button(page, "Approve rollback").click();
+  await open(page, "Timeline");
+  await expect(evidence(page).getByRole("button", { name: /requested/ })).toContainText("manual");
+  await expect(evidence(page).getByRole("button", { name: /deployed/ })).toContainText("system");
+  await evidence(page).getByRole("button", { name: /deployed/ }).click();
+  await expect(page.getByTestId("tip")).toContainText("09:00:00");
+});
