@@ -114,6 +114,7 @@ test("pause and resume are shown and honoured", async ({ page, request }) => {
   await expect(clock(page)).toContainText(time(frozen.tick));
   await expect(connection(page)).toContainText("Live");
   await button(page, "Resume simulation").click();
+  await expect(clock(page)).toContainText("5×"); // or time moves before the resume lands
   const run = await advance(request, id, 10);
   expect(run.tick).toBe(frozen.tick + 10);
   await expect(clock(page)).toContainText(time(run.tick));

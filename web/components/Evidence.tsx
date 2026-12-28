@@ -14,7 +14,7 @@ export function Evidence({ run, ui }: { run: Run; ui: Ui }) {
     <div className="tabbody" role="tabpanel" tabIndex={0} aria-label={ui.tab} data-testid="evidence">
       {ui.tab === "diff" && <pre>{run.diff}</pre>}
       {ui.tab === "timeline" && run.events.map((event, i) => <div className="row" key={i}>{event}</div>)}
-      {ui.tab === "logs" && run.logs.slice(-60).reverse().map((line, i) => <div className="row" key={i}>
+      {ui.tab === "logs" && run.logs.filter(l => !ui.filter.service || l.service === ui.filter.service).slice(-60).reverse().map((line, i) => <div className="row" key={i}>
         <span className="faint">{simTime(line.tick)}</span><span className="muted">{line.service}</span>
         <span className={line.level}>{line.level}</span><span>{line.message}</span>
       </div>)}

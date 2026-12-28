@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { ConversationProvider } from "@elevenlabs/react";
 import { Charts, poolMarkers } from "../components/Charts";
 import { Evidence } from "../components/Evidence";
+import { Graph } from "../components/Graph";
 import { Icon } from "../components/icons";
 import { IncidentHeader, Metrics } from "../components/Incident";
 import { Approval, Rail } from "../components/Rail";
@@ -68,6 +69,10 @@ function Console() {
               </span></header>
             <Charts history={run.history} tick={run.tick} markers={poolMarkers(run.history)}
               cursor={ui.cursor} onCursor={ui.setCursor} />
+          </section>
+          <section className="panel graphpanel" aria-label="Dependencies">
+            <header><h2>Dependencies</h2><span className="legend">↓ requests · ↑ failures</span></header>
+            <Graph run={run} ui={ui} />
           </section>
         </div>
         <Evidence run={run} ui={ui} />
