@@ -3,7 +3,8 @@ from threading import Barrier
 
 from fastapi.testclient import TestClient
 
-from api.main import app
+from api.main import app, store
+from api.sim import engine
 
 client = TestClient(app)
 
@@ -23,9 +24,11 @@ def test_rollback():
     assert client.get(url).json()["proposal_id"] == first["proposal_id"]
     assert client.post(url + "/cancel", json=first).json()["phase"] == "degraded"
     assert client.post(url + "/approve", json=first).status_code == 409
-    done = client.post(url + "/approve", json=propose(url)).json()
-    assert (done["errors"], done["version"], done["proposal_id"]) == (0, "2.3.1", None)
-    assert done["revision"] == 4
+    approved = client.post(url + "/approve", json=propose(url)).json()
+    assert (approved["phase"], approved["errors"], approved["proposal_id"]) == ("recovering", 47, None)
+    assert approved["revision"] == 4
+    done = store.advance(url.rsplit("/", 1)[1], 80)
+    assert (done.phase, done.errors, done.version) == ("recovered", 0, "2.3.1")
     assert client.post(url + "/propose").status_code == 409
 
 

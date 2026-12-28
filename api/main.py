@@ -1,97 +1,134 @@
+"""HTTP and WebSocket transport. State lives in the store; rules live in the engine."""
+import asyncio
 import os
-from threading import Lock
-from typing import Literal
-from uuid import uuid4
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-app = FastAPI(title="Spectre sandbox")
-app.add_middleware(CORSMiddleware,
-                   allow_origins=[os.getenv("SPECTRE_ORIGIN", "http://localhost:3000")],
+from .messages import HeartbeatMessage, StreamMessage
+from .runner import run_clock
+from .sim.engine import Refused
+from .sim.model import Run
+from .store import Store, UnknownRun
+
+ORIGIN = os.getenv("SPECTRE_ORIGIN", "http://localhost:3000")
+SPEED = float(os.getenv("SPECTRE_SPEED", "5"))
+MANUAL_CLOCK = os.getenv("SPECTRE_MANUAL_CLOCK") == "1"  # tests only
+POLL_S = 0.02
+HEARTBEAT_S = 3.0
+
+if not 0 < SPEED <= 100:
+    raise ValueError("SPECTRE_SPEED must be between 0 and 100")
+
+store = Store(speed=SPEED)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    clock = None if MANUAL_CLOCK else asyncio.create_task(run_clock(store))
+    yield
+    if clock:
+        clock.cancel()
+
+
+app = FastAPI(title="Spectre sandbox", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=[ORIGIN],
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
-lock = Lock()
-runs: dict[str, "Run"] = {}  # ponytail: unbounded, in memory; TTL and a store before hosting
 
 
-class Run(BaseModel):
-    id: str
-    revision: int
-    phase: Literal["degraded", "pending", "recovered"]
-    proposal_id: str | None
-    version: str
-    errors: int
-    events: list[str]
-    logs: list[str]
-    diff: str
+@app.exception_handler(UnknownRun)
+def unknown_run(_: Request, __: UnknownRun):
+    return JSONResponse({"detail": "Unknown run"}, status_code=404)
+
+
+@app.exception_handler(Refused)
+def refused(_: Request, error: Refused):
+    return JSONResponse({"detail": str(error)}, status_code=409)
 
 
 class Decision(BaseModel):
     proposal_id: str
 
 
-def find(key: str) -> Run:
-    """Caller holds the lock."""
-    run = runs.get(key)
-    if not run:
-        raise HTTPException(404, "Unknown run")
-    return run
-
-
-def advance(run: Run, event: str, **changes) -> Run:
-    """Caller holds the lock."""
-    runs[run.id] = run.model_copy(update=dict(
-        changes, revision=run.revision + 1, events=[*run.events, event]))
-    return runs[run.id]
-
-
 @app.post("/runs", status_code=201)
 def create() -> Run:
-    run = Run(id=uuid4().hex, revision=0, phase="degraded", proposal_id=None,
-              version="2.3.2", errors=47,
-              events=["09:00  payments deployed v2.3.2", "09:04  HTTP 503 rate reached 47%"],
-              logs=["checkout POST /charge → 503", "payments PoolTimeout after 500ms"],
-              diff="DB_POOL_SIZE   40 → 4")
-    with lock:
-        runs[run.id] = run
-    return run
+    return store.create()
 
 
 @app.get("/runs/{key}")
 def read(key: str) -> Run:
-    with lock:
-        return find(key)
+    return store.snapshot(key)
 
 
 @app.post("/runs/{key}/propose")
 def propose(key: str) -> Run:
-    with lock:
-        run = find(key)
-        if run.phase != "degraded":
-            raise HTTPException(409, "Invalid transition")
-        return advance(run, "Rollback to v2.3.1 requested", phase="pending",
-                       proposal_id=uuid4().hex)
-
-
-def pending(key: str, proposal_id: str) -> Run:
-    """Caller holds the lock, so the check and the write are one step."""
-    run = find(key)
-    if run.phase != "pending" or run.proposal_id != proposal_id:
-        raise HTTPException(409, "Proposal is no longer current")
-    return run
+    return store.command(key, "propose")
 
 
 @app.post("/runs/{key}/approve")
 def approve(key: str, decision: Decision) -> Run:
-    with lock:
-        return advance(pending(key, decision.proposal_id),
-                       "Sandbox restored v2.3.1 • checks passed",
-                       phase="recovered", proposal_id=None, version="2.3.1", errors=0)
+    return store.command(key, "approve", decision.proposal_id)
 
 
 @app.post("/runs/{key}/cancel")
 def cancel(key: str, decision: Decision) -> Run:
-    with lock:
-        return advance(pending(key, decision.proposal_id), "Request cancelled",
-                       phase="degraded", proposal_id=None)
+    return store.command(key, "cancel", decision.proposal_id)
+
+
+@app.post("/runs/{key}/pause")
+def pause(key: str) -> Run:
+    return store.command(key, "pause")
+
+
+@app.post("/runs/{key}/resume")
+def resume(key: str) -> Run:
+    return store.command(key, "resume")
+
+
+@app.get("/runs/{key}/events")
+def events(key: str, after: int = -1) -> StreamMessage:
+    """One-off version of the stream."""
+    return store.since(key, after) or HeartbeatMessage(run_id=key, seq=after)
+
+
+if MANUAL_CLOCK:
+    @app.post("/runs/{key}/advance")
+    def advance(key: str, ticks: int = 1) -> Run:
+        if not 0 < ticks <= 1000:
+            raise HTTPException(422, "ticks must be 1-1000")
+        return store.advance(key, ticks)
+
+
+@app.websocket("/runs/{key}/stream")
+async def stream(socket: WebSocket, key: str, after: int = -1):
+    """Read-only. Commands go over HTTP. Closes 4404 if the run does not exist."""
+    if socket.headers.get("origin") != ORIGIN:  # CORS does not cover WebSockets
+        await socket.close(1008)
+        return
+    await socket.accept()
+    loop = asyncio.get_running_loop()
+    incoming = asyncio.ensure_future(socket.receive())
+    sent, quiet_since = after, loop.time()
+    try:
+        while not incoming.done():
+            # ponytail: polls every 20 ms per socket; push through queues if sockets reach hundreds
+            message = store.since(key, sent)
+            if message:
+                sent = message.run.seq if message.kind == "snapshot" else message.events[-1].seq
+            elif loop.time() - quiet_since >= HEARTBEAT_S:
+                message = HeartbeatMessage(run_id=key, seq=sent)
+            if message:
+                await socket.send_text(message.model_dump_json())
+                quiet_since = loop.time()
+            await asyncio.wait({incoming}, timeout=POLL_S)
+        if incoming.result()["type"] != "websocket.disconnect":
+            await socket.close(1008)
+    except UnknownRun:
+        await socket.close(4404)
+    except (WebSocketDisconnect, RuntimeError):
+        pass  # the client went away mid-send
+    finally:
+        incoming.cancel()

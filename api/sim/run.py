@@ -9,7 +9,7 @@ from .fold import apply
 from .model import Event, Run
 
 RETAINED_EVENTS = 1000
-MAX_TICKS = 3600  # two simulated hours; then the run pauses itself
+MAX_TICKS = 3600  # two simulated hours; the store then pauses the run
 DIFF = "DB_POOL_SIZE   40 → 4"
 _event = TypeAdapter(Event)
 
