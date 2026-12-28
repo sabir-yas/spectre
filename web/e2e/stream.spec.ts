@@ -35,6 +35,7 @@ test("duplicated messages apply once", async ({ page, request }) => {
   const id = await start(page);
   await button(page, "Propose rollback").click();
   await button(page, "Approve rollback").click();
+  await expect(page.getByText("RECOVERING · RECOVERING")).toBeVisible(); // or time moves before the approval lands
   const run = await advance(request, id, 80);
   await expect(rate(page)).toContainText("0%");
   await expect(clock(page)).toContainText(time(run.tick));
