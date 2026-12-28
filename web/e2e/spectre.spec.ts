@@ -64,7 +64,13 @@ test("double clicks send one request and latency is announced", async ({ page })
 });
 
 test("a stale tab cannot approve a newer proposal", async ({ page, request }) => {
-  await page.routeWebSocket(/\/stream/, () => {}); // this tab never hears about changes made elsewhere
+  // This tab stays connected but never hears about changes made elsewhere.
+  await page.routeWebSocket(/\/stream/, socket => {
+    socket.connectToServer().onMessage(message => {
+      const run = JSON.parse(String(message)).run_id ?? "";
+      socket.send(JSON.stringify({ kind: "heartbeat", sent_at: 0, run_id: run, seq: 0 }));
+    });
+  });
   const id = await start(page);
   const created = page.waitForResponse("**/propose");
   await button(page, "Propose rollback").click();
@@ -108,6 +114,7 @@ test("an unreachable API is reported without losing the run", async ({ page }) =
 });
 
 test("keyboard only", async ({ page, request }) => {
+  test.slow(); // dozens of round-trips, one per Tab press
   await page.goto("/");
   const created = page.waitForResponse(r => r.url().endsWith("/runs"));
   const press = async (name: string | RegExp, target = button(page, name)) => {

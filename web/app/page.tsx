@@ -5,7 +5,7 @@ import { approvalMarkers, Charts, poolMarkers } from "../components/Charts";
 import { Evidence } from "../components/Evidence";
 import { Graph } from "../components/Graph";
 import { Icon } from "../components/icons";
-import { IncidentHeader, Metrics } from "../components/Incident";
+import { IncidentHeader, Metrics, Stale, Summary } from "../components/Incident";
 import { Approval, Rail } from "../components/Rail";
 import { Nav, Topbar } from "../components/Shell";
 import { useIncident } from "../lib/incident";
@@ -21,7 +21,8 @@ const VIEWS: View[] = ["overview", "evidence", "voice"];
 function Console() {
   const incident = useIncident();
   const ui = useUi();
-  const { run, error, pending, connection } = incident;
+  const { run, error, pending, connection, attempt } = incident;
+  const stale = Boolean(run) && connection === "reconnecting";
   const voice = useVoice(createTools({ ref: incident.ref, refresh: incident.refresh, propose: () => incident.propose("voice"), show: ui.show }), incident.setError);
   const busy = Boolean(pending);
   const work = useRef<HTMLElement>(null);
@@ -40,7 +41,7 @@ function Console() {
       run.phase === "pending" ? ". Rollback awaiting your approval" : ""}${run.paused ? ". Simulation paused" : ""}`;
   const restartBlocked = busy || voice.status === "connected" || voice.status === "connecting";
 
-  return <div className="app" data-view={ui.view}>
+  return <div className={`app ${stale ? "stale" : ""}`} data-view={ui.view}>
     <Topbar run={run} connection={connection} busy={busy} onPause={incident.togglePause} />
     <Nav current={ui.view === "overview" ? "overview" : ui.tab}
       onSelect={target => target === "overview" ? ui.setView("overview") : ui.show(target)} />
@@ -59,6 +60,8 @@ function Console() {
           {VIEWS.map(view => <button key={view} aria-pressed={ui.view === view}
             onClick={() => ui.setView(view)}>{view[0].toUpperCase() + view.slice(1)}</button>)}
         </div>
+        {stale && <Stale run={run} attempt={attempt} />}
+        <Summary run={run} disabled={restartBlocked} onRestart={start} />
         <Metrics run={run} />
         <div className="middle">
           <section className="panel chartpanel" aria-label="Telemetry">
@@ -79,7 +82,7 @@ function Console() {
       </>}
     </main>
     <Rail voice={voice} busy={busy}>
-      {run && <Approval run={run} busy={busy} onPropose={() => incident.propose()} onDecide={incident.decide} />}
+      {run && <Approval run={run} busy={busy} stale={stale} focused={ui.focus === "approval"} onPropose={() => incident.propose()} onDecide={incident.decide} />}
     </Rail>
   </div>;
 }

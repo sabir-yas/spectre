@@ -12,7 +12,9 @@ export function useIncident() {
   const [run, setRun] = useState<Run>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
-  const [connection, setConnection] = useState<Connection>("connecting");
+  const [{ connection, attempt }, setLink] = useState<{ connection: Connection; attempt: number }>(
+    { connection: "connecting", attempt: 0 });
+  const stale = useRef(false); // what we show may be old: no remediation until the stream is back
 
   function put(next?: Run) { ref.current = next; setRun(next); }
 
@@ -38,7 +40,10 @@ export function useIncident() {
         if (next !== current) put(next);
         return resync;
       },
-      status: setConnection,
+      status: (status, tries) => {
+        stale.current = status === "reconnecting";
+        setLink({ connection: status, attempt: tries });
+      },
       gone: () => lose(runId),
     });
   }, [runId]);
@@ -82,13 +87,18 @@ export function useIncident() {
   });
 
   return {
-    ref, run, error, setError, pending, refresh, connection,
-    start: () => mutate("Starting simulation", async () => { put(await api.create()); }),
-    propose: (origin: Origin = "manual") => command("Requesting rollback", "propose", origin),
+    ref, run, error, setError, pending, refresh, connection, attempt,
+    start: () => mutate("Starting simulation", async () => {
+      put(await api.create());
+      stale.current = false;
+      setLink({ connection: "connecting", attempt: 0 });
+    }),
+    propose: (origin: Origin = "manual") =>
+      stale.current ? Promise.resolve(false) : command("Requesting rollback", "propose", origin),
     togglePause: () => ref.current?.paused
       ? command("Resuming simulation", "resume") : command("Pausing simulation", "pause"),
     // proposalId comes from the render the user clicked, never from the latest state.
-    decide: (decision: Decision, proposalId: string) =>
+    decide: (decision: Decision, proposalId: string) => stale.current ? Promise.resolve(false) :
       mutate(decision === "approve" ? "Approving rollback" : "Cancelling request", async () => {
         if (ref.current) accept(await api.decide(ref.current.id, decision, proposalId));
       }),

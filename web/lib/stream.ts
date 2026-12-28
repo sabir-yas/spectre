@@ -14,7 +14,7 @@ export function openStream(runId: string, handlers: {
   cursor: () => number;
   /** Returns true if events are missing and the stream should resubscribe. */
   message: (message: StreamMessage) => boolean;
-  status: (status: Connection) => void;
+  status: (status: Connection, attempt: number) => void;
   gone: () => void;
 }): () => void {
   let socket: WebSocket | undefined;
@@ -33,7 +33,7 @@ export function openStream(runId: string, handlers: {
 
   function reconnect(delay: number) {
     drop();
-    handlers.status("reconnecting");
+    handlers.status("reconnecting", Math.max(attempts, 1));
     retry = setTimeout(connect, delay);
   }
 
@@ -52,7 +52,7 @@ export function openStream(runId: string, handlers: {
     current.onmessage = ({ data }) => {
       arm(SILENCE_TIMEOUT_MS);
       attempts = 0;
-      handlers.status("live");
+      handlers.status("live", 0);
       if (handlers.message(JSON.parse(data))) reconnect(100);
     };
     current.onclose = ({ code }) => {
@@ -65,7 +65,7 @@ export function openStream(runId: string, handlers: {
   // The server answers a new subscription with data or, within 3 s, a heartbeat.
   const online = () => { attempts = 0; connect(); };
   addEventListener("online", online);
-  handlers.status("connecting");
+  handlers.status("connecting", 0);
   connect();
   return () => { removeEventListener("online", online); drop(); };
 }

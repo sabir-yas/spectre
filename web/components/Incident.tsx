@@ -17,6 +17,33 @@ export function IncidentHeader({ run, children }: { run: Run; children?: React.R
   </div>;
 }
 
+export function Stale({ run, attempt }: { run: Run; attempt: number }) {
+  return <div className="alert" role="alert" data-testid="stale">
+    <Icon name="alert" /><span><b>Disconnected.</b> Showing data from {simTime(run.tick)}. Reconnecting, attempt {attempt}.
+      Actions are disabled until the server state is restored.</span>
+  </div>;
+}
+
+export function Summary({ run, onRestart, disabled }: { run: Run; onRestart: () => void; disabled: boolean }) {
+  const { report } = run;
+  if (!report) return null;
+  const now = latest(run);
+  const after = { error_pct: payments(run).error_pct, p95_ms: payments(run).p95_ms, pool_size: now.pool_size };
+  const rows = [["Charge error rate", "error_pct", "%"], ["p95 · payments", "p95_ms", "ms"], ["DB pool size", "pool_size", ""]] as const;
+  return <section className="report" aria-label="Incident summary">
+    <div><h2><Icon name="check" />Recovered at {simTime(report.recovered_tick).slice(0, 5)}</h2>
+      <p>v2.3.2 cut the DB pool from 40 to 4 and {report.failed_requests.toLocaleString("en-US")} charges failed. Rolling back restored it.</p></div>
+    <table>
+      <thead><tr><th /><th>Before</th><th>Worst</th><th>Now</th></tr></thead>
+      <tbody>{rows.map(([label, key, unit]) => <tr key={key}>
+        <th>{label}</th><td>{Math.round(report.before[key])}{unit}</td>
+        <td className="bad">{Math.round(report.worst[key])}{unit}</td><td className="good">{Math.round(after[key])}{unit}</td>
+      </tr>)}</tbody>
+    </table>
+    <button className="btn primary" disabled={disabled} onClick={onRestart}><Icon name="recover" />Run again</button>
+  </section>;
+}
+
 function Spark({ values }: { values: number[] }) {
   const max = Math.max(...values, 1), min = Math.min(...values, 0);
   const points = values.map((v, i) => `${(i / Math.max(values.length - 1, 1)) * 100},${20 - ((v - min) / (max - min || 1)) * 18}`);

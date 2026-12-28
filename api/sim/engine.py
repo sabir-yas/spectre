@@ -9,7 +9,7 @@ The only randomness is a small traffic jitter derived from (seed, tick).
 from dataclasses import dataclass, field, replace
 from random import Random
 
-from .model import LogLine, Origin, RunFields, Sample, ServiceMetrics, TimelineEntry
+from .model import LogLine, Origin, Reading, Report, RunFields, Sample, ServiceMetrics, TimelineEntry
 
 TICK_SECONDS = 2
 DEFAULT_SEED = 7
@@ -36,6 +36,9 @@ class Sim:
     queue: float = 0.0
     rollback_at: int | None = None
     clean: int = 0
+    before: Reading | None = None  # first sample, taken before the deploy
+    worst: Reading | None = None
+    failed: float = 0.0
     fields: RunFields = field(default_factory=lambda: RunFields(
         revision=0, phase="degraded", health="healthy", proposal_id=None, version="2.3.1",
         paused=False))
@@ -101,6 +104,12 @@ def step(sim: Sim) -> tuple[Sim, list[Output]]:
     sample = Sample(tick=tick, pool_size=pool_size, pool_in_use=round(in_use, 1),
                     pool_waiting=round(queue, 1), services=services)
     out.append(("metrics.sampled", "simulator", sample))
+    reading = Reading(error_pct=round(error, 1), p95_ms=round(p95, 1), pool_size=pool_size)
+    before = sim.before or reading
+    worst = sim.worst or reading
+    worst = Reading(error_pct=max(worst.error_pct, reading.error_pct),
+                    p95_ms=max(worst.p95_ms, reading.p95_ms),
+                    pool_size=min(worst.pool_size, pool_size))
 
     def log(service: str, level: str, message: str) -> None:
         out.append(("log.appended", service,
@@ -115,7 +124,8 @@ def step(sim: Sim) -> tuple[Sim, list[Output]]:
     elif tick % 15 == 0:
         log("checkout", "info", "POST /charge → 200")
 
-    sim = replace(sim, tick=tick, updated=updated, queue=queue)
+    sim = replace(sim, tick=tick, updated=updated, queue=queue, before=before, worst=worst,
+                  failed=sim.failed + timed_out)
 
     changes: dict = {}
     if sim.rollback_at is None:
@@ -131,7 +141,9 @@ def step(sim: Sim) -> tuple[Sim, list[Output]]:
         sim = replace(sim, clean=clean)
         if clean >= STABLE_TICKS:
             out.append(_note(tick, "recovered", "Sandbox restored v2.3.1 • checks passed"))
-            changes.update(phase="recovered", health="recovered", version="2.3.1",
+            report = Report(before=sim.before, worst=sim.worst,
+                            failed_requests=round(sim.failed), recovered_tick=tick)
+            changes.update(phase="recovered", health="recovered", version="2.3.1", report=report,
                            revision=sim.fields.revision + 1)
 
     if changes:

@@ -274,6 +274,27 @@ export interface components {
             type: "metrics.sampled";
             payload: components["schemas"]["Sample"];
         };
+        /** Reading */
+        Reading: {
+            /** Error Pct */
+            error_pct: number;
+            /** P95 Ms */
+            p95_ms: number;
+            /** Pool Size */
+            pool_size: number;
+        };
+        /**
+         * Report
+         * @description Set once, at recovery. Metric history rolls off, so this cannot be derived later.
+         */
+        Report: {
+            before: components["schemas"]["Reading"];
+            worst: components["schemas"]["Reading"];
+            /** Failed Requests */
+            failed_requests: number;
+            /** Recovered Tick */
+            recovered_tick: number;
+        };
         /** Run */
         Run: {
             /** Revision */
@@ -294,6 +315,7 @@ export interface components {
             version: string;
             /** Paused */
             paused: boolean;
+            report?: components["schemas"]["Report"] | null;
             /** Id */
             id: string;
             /** Seq */
@@ -368,6 +390,7 @@ export interface components {
             version: string;
             /** Paused */
             paused: boolean;
+            report?: components["schemas"]["Report"] | null;
         };
         /** Sample */
         Sample: {

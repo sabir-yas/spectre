@@ -147,3 +147,16 @@ def test_origin_is_recorded_on_events_and_timeline():
     assert [(e.kind, e.origin) for e in simulation.state.events] == [
         ("deploy", "system"), ("alert", "system"), ("request", "voice"), ("approve", "manual")]
     assert {e.origin for e in simulation.advance(3)} == {"system"}
+
+
+def test_recovery_report_is_measured_and_survives_history_rolling_off():
+    simulation = started()
+    assert simulation.state.report is None
+    remediate(simulation)
+    simulation.advance(600)  # far past the 300 samples a snapshot keeps
+    report = simulation.state.report
+    assert (report.before.error_pct, report.before.pool_size) == (0, 40)
+    assert (round(report.worst.error_pct), report.worst.pool_size) == (47, 4)
+    assert report.worst.p95_ms > 500 > report.before.p95_ms
+    assert report.failed_requests > 1000
+    assert report.recovered_tick == simulation.state.events[-1].tick

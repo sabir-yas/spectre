@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { advance, button, evidence, open, start } from "./helpers";
+import { expect, test, type WebSocketRoute } from "@playwright/test";
+import { advance, button, clock, evidence, open, rate, start } from "./helpers";
 
 test("the chart cursor reads real samples, by keyboard too", async ({ page }) => {
   await start(page);
@@ -68,4 +68,48 @@ test("the timeline records who acted and moves the chart cursor", async ({ page 
   await expect(evidence(page).getByRole("button", { name: /deployed/ })).toContainText("system");
   await evidence(page).getByRole("button", { name: /deployed/ }).click();
   await expect(page.getByTestId("tip")).toContainText("09:00:00");
+});
+
+test("recovery ends with a measured before and after, and can be run again", async ({ page, request }) => {
+  const id = await start(page);
+  await button(page, "Propose rollback").click();
+  await expect(page.getByRole("region", { name: "Approval required" })).toContainText("v2.3.2 → v2.3.1");
+  await button(page, "Approve rollback").click();
+  const progress = page.getByRole("progressbar", { name: "Replicas restored" });
+  await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  await advance(request, id, 16);
+  await expect(progress).toHaveAttribute("aria-valuenow", "2");
+  await advance(request, id, 400); // the pre-incident samples have rolled off by now
+  const summary = page.getByRole("region", { name: "Incident summary" });
+  await expect(summary).toContainText(/Charge error rate0%47%0%/);
+  await expect(summary).toContainText(/DB pool size40440/);
+  await button(page, "Run again").click();
+  await expect(rate(page)).toContainText("47%");
+  await expect(summary).toHaveCount(0);
+});
+
+test("a disconnected dashboard says so and blocks remediation until state is restored", async ({ page, request }) => {
+  let blocked = false;
+  let live: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/stream/, socket => {
+    if (blocked) return void socket.close();
+    live = socket;
+    socket.connectToServer();
+  });
+  let commands = 0;
+  page.on("request", r => { if (/\/(approve|cancel)$/.test(r.url())) commands++; });
+  const id = await start(page);
+  await button(page, "Propose rollback").click();
+  await expect(button(page, "Approve rollback")).toBeEnabled();
+  blocked = true;
+  await live!.close();
+  await expect(page.getByTestId("stale")).toContainText("Disconnected");
+  await expect(button(page, "Approve rollback")).toBeDisabled();
+  await expect(button(page, "Cancel")).toBeDisabled();
+  await advance(request, id, 5); // the server moves on without this tab
+  blocked = false;
+  await expect(page.getByTestId("stale")).toHaveCount(0);
+  await expect(clock(page)).toContainText("09:05:08");
+  await expect(button(page, "Approve rollback")).toBeEnabled();
+  expect(commands).toBe(0);
 });

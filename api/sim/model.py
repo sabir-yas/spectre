@@ -44,6 +44,20 @@ class TimelineEntry(BaseModel):
     text: str
 
 
+class Reading(BaseModel):
+    error_pct: float
+    p95_ms: float
+    pool_size: int
+
+
+class Report(BaseModel):
+    """Set once, at recovery. Metric history rolls off, so this cannot be derived later."""
+    before: Reading
+    worst: Reading
+    failed_requests: int
+    recovered_tick: int
+
+
 class RunFields(BaseModel):
     """The scalar part of a run. A run.changed event carries all of it."""
     revision: int
@@ -52,6 +66,7 @@ class RunFields(BaseModel):
     proposal_id: str | None
     version: str
     paused: bool
+    report: Report | None = None
 
 
 class Run(RunFields):
