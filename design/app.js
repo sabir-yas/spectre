@@ -57,6 +57,8 @@ function conversation(key) {
     agent(270, "I've proposed a rollback to v2.3.1. I can't approve it: that needs your click."),
   ];
   if (key === "b") return second;
+  if (key === "d") return [...second, { who: "system", tick: approvedAt, text: "Rollback approved by click" }, agent(states.d.tick, "Recovered. No failed charges in the current window and all four replicas are on v2.3.1.")];
+  if (key === "f") return [];
   return [...second,
     { who: "system", tick: approvedAt, text: "Rollback approved by click" },
     user(c.tick - 4, "How is it looking?"),
@@ -105,19 +107,20 @@ function graph(run, selected) {
   const node = (name, extra = "") => {
     const m = s.services[name];
     const state = run.phase === "recovering" && m.status !== "healthy" ? "recovering" : m.status;
-    return `<button class="node ${state}" data-node="${name}" aria-pressed="${name === selected}"><b>${name}</b><span class="state">${statusIcon(state)}${state}</span>
+    return `<button class="node ${state}" data-node="${name}" aria-pressed="${name === selected}"><b>${name}${name === "payments" && run.phase !== "recovered" ? `<span class="root">suspected root cause</span>` : ""}</b><span class="state">${statusIcon(state)}${state}</span>
       <span class="stats"><span><em>err</em> ${m.error_pct}%</span><span><em>p95</em> ${Math.round(m.p95_ms)}ms</span><span><em>rps</em> ${Math.round(m.rps)}</span>${extra}</span></button>`;
   };
   const edge = (to, text) => {
+    const flow = `<i class="flow" aria-hidden="true"></i>`;
     const m = s.services[to];
     const tone = m.error_pct >= 25 ? "critical" : m.error_pct > 0 ? "degraded" : "";
-    return `<div class="edge ${tone}"><span>${m.error_pct > 0 ? `↑ 503 · ${m.error_pct}%` : text}</span></div>`;
+    return `<div class="edge ${tone}">${flow}<span>↓ ${text}</span>${m.error_pct > 0 ? `<span class="fail">↑ 503 · ${m.error_pct}%</span>` : ""}</div>`;
   };
   const poolTone = s.pool_waiting > 20 ? "critical" : s.pool_waiting > 0 ? "degraded" : "";
   return node("api-gateway") + edge("checkout", "POST /charge")
     + node("checkout") + edge("payments", "charge")
-    + node("payments", `<span class="replicas" title="${bad} of 4 replicas on v2.3.2">${[0, 1, 2, 3].map(i => `<i class="${i < bad ? "bad" : ""}"></i>`).join("")}</span>`)
-    + `<div class="edge ${poolTone}"><span>pool ${s.pool_in_use}/${s.pool_size}${s.pool_waiting ? ` · ${Math.round(s.pool_waiting)} waiting` : ""}${poolTone === "critical" ? " · suspected cause" : ""}</span></div>`
+    + node("payments", `<span class="replicas" title="${bad} of 4 replicas on v2.3.2">${[0, 1, 2, 3].map(i => `<i class="${i < bad ? "bad" : ""}"></i>`).join("")}<em>${4 - bad}/4 ok</em></span>`)
+    + `<div class="edge ${poolTone}"><i class="flow" aria-hidden="true"></i><span>pool ${s.pool_in_use}/${s.pool_size}${s.pool_waiting ? ` · ${Math.round(s.pool_waiting)} waiting` : ""}</span></div>`
     + node("database");
 }
 
@@ -199,10 +202,19 @@ function evidence(key, tab, query) {
     || `<div class="row"><span></span><span class="faint">No matching lines</span></div>`;
 }
 
-function approvalCard(run) {
+function report(run) {
+  const before = run.history.find(d => d.tick < deployTicks[0]) || run.history[0];
+  const peak = states.a.history.at(-1), now = latest(run);
+  const rows = [["Charge error rate", d => `${d.services.payments.error_pct}%`], ["p95 · payments", d => `${Math.round(d.services.payments.p95_ms)}ms`], ["DB pool size", d => d.pool_size]];
+  return `<section class="report" aria-label="Incident summary"><div><h2>${icon("check")}Recovered</h2><p>v2.3.2 cut the DB pool from 40 to 4. Rolling back restored it; no failures remain.</p></div>
+    <table><tr><th></th><th>Before</th><th>Incident</th><th>After</th></tr>${rows.map(([n, f]) => `<tr><th>${n}</th><td>${f(before)}</td><td class="bad">${f(peak)}</td><td class="good">${f(now)}</td></tr>`).join("")}</table>
+    <button class="btn primary" data-go="a">${icon("recover")}Run again</button></section>`;
+}
+
+function approvalCard(run, stale) {
   if (run.phase === "pending") return `<section class="approval" aria-label="Approval required"><h3>${icon("shield")}Approval required</h3>
     <dl><dt>Action</dt><dd>Roll back payments</dd><dt>Version</dt><dd>v2.3.2 → v2.3.1</dd><dt class="extra">Effect</dt><dd class="extra">pool 4 → 40, one replica at a time</dd></dl>
-    <div class="actions"><button class="btn primary" data-go="c">Approve rollback</button><button class="btn" data-go="a">Cancel</button></div>
+    <div class="actions"><button class="btn primary" data-go="c" ${stale ? "disabled" : ""}>Approve rollback</button><button class="btn" data-go="a">Cancel</button></div>
     <small>Only this button approves. Saying “yes” does not.</small></section>`;
   if (run.phase === "recovering") {
     const done = 4 - newReplicas(run);
@@ -214,9 +226,24 @@ function approvalCard(run) {
 }
 
 /* ---------- page ---------- */
-const defaults = { a: ["logs", "overview", "payments"], b: ["diff", "evidence", "payments"], c: ["timeline", "voice", "payments"] };
+const defaults = { a: ["logs", "overview", "payments"], b: ["diff", "evidence", "payments"], c: ["timeline", "voice", "payments"], d: ["timeline", "overview", "payments"], e: ["logs", "overview", "payments"], f: ["logs", "voice", "payments"] };
 let key, tab, selected, paused = false;
 
+const VOICE = {
+  idle: ["Idle", "Start a session or play the demo"], connecting: ["Connecting", "Opening audio"],
+  listening: ["Listening", "Mic on"], thinking: ["Thinking", "Running tools"],
+  speaking: ["Speaking", "Spectre is talking"], error: ["Voice unavailable", "Manual mode and demo still work"],
+};
+const VOICE_BY_STATE = { a: "speaking", b: "thinking", c: "speaking", d: "idle", e: "listening", f: "error" };
+function stage(key, demoLabel) {
+  const v = new URLSearchParams(location.search).get("voice") || VOICE_BY_STATE[key];
+  const live = !["idle", "error"].includes(v);
+  return `<div class="stage v-${v}"><div class="orb" aria-hidden="true">${icon(v === "error" ? "alert" : "mic")}</div>
+    <div class="stagetext"><b role="status">${VOICE[v][0]}</b><span>${VOICE[v][1]}</span></div>
+    <div class="wave">${bars(48, 36, 6, key.charCodeAt(0))}</div>
+    <button class="btn start">${icon("mic")}${live ? "End voice session" : v === "error" ? "Retry voice session" : "Start voice session"}</button>
+    <button class="btn demo" data-demo>${icon("play")}${demoLabel}<small>scripted · no mic</small></button></div>`;
+}
 function controls(demoLabel) {
   return `<div class="controls"><button class="btn mic" aria-label="End voice call">${icon("mic")}</button>
     <button class="btn demo" data-demo>${icon("play")}${demoLabel}<small>scripted · no mic</small></button></div>`;
@@ -224,29 +251,32 @@ function controls(demoLabel) {
 
 function render() {
   const run = states[key], talk = conversation(key);
-  const last = talk.filter(m => m.who === "agent").at(-1);
-  const speaking = key !== "b";
-  const health = run.phase === "recovering" ? "recovering" : "critical";
-  const demoLabel = { a: "Guided demo", b: "Continue demo", c: "Replay demo" }[key];
-  $("#app").className = "live";
+  const last = talk.filter(m => m.who === "agent").at(-1) || { text: "Live voice is unavailable. Manual mode and the scripted demo still work." };
+  const voiceState = new URLSearchParams(location.search).get("voice") || VOICE_BY_STATE[key];
+  const stale = key === "e";
+  const health = run.phase === "recovered" ? "healthy" : run.phase === "recovering" ? "recovering" : "critical";
+  const demoLabel = { b: "Continue demo", c: "Replay demo" }[key] || "Play guided demo";
+  $("#app").className = stale ? "stale" : "live";
   $("#app").innerHTML = `
   <header class="top">
     <span class="brand">${logo}spectre</span>
     <span class="crumb">/ <b>sandbox</b> / INC-0001</span>
     <span class="synthetic">SYNTHETIC</span><span class="spacer"></span>
-    <span class="conn" title="Live updates connected"><i class="dot"></i><span>Live · seq ${run.seq.toLocaleString("en-US")}</span></span>
+    <span class="conn ${stale ? "degraded" : ""}"><i class="dot"></i><span>${stale ? "Reconnecting" : "Live"} · seq ${run.seq.toLocaleString("en-US")}</span></span>
     <div class="clock"><span class="time">${time(run.tick)}</span><span>${paused ? "paused" : "5×"}</span><button data-pause aria-pressed="${paused}" aria-label="${paused ? "Resume" : "Pause"} simulation">${icon(paused ? "play" : "pause")}<span class="word">${paused ? "Resume" : "Pause"}</span></button></div>
   </header>
   <nav aria-label="Sections">${[["overview", "Overview"], ["logs", "Logs"], ["diff", "Deploy diff"], ["clock", "Timeline"]].map(([i, label], n) =>
     `<button aria-label="${label}" title="${label}" data-nav="${["overview", "logs", "diff", "timeline"][n]}" aria-current="${n === 0}">${icon(i)}</button>`).join("")}</nav>
   <main>
-    <div class="incident"><span class="badge ${health}">${statusIcon(health)}SEV-1 · ${health === "recovering" ? "Recovering" : "Critical"}</span>
+    <div class="incident"><span class="badge ${health}">${statusIcon(health)}SEV-1 · ${{ healthy: "Resolved", recovering: "Recovering", critical: "Critical" }[health]}</span>
       <h1>Payment failures</h1><p>payments v${run.version} · started ${time(deployTicks[0], false)} · ${Math.floor((run.tick - deployTicks[0]) * 2 / 60)}m ago</p></div>
     <div class="mobiletabs" role="tablist">${["overview", "evidence", "voice"].map(v => `<button role="tab" data-view="${v}" aria-selected="${document.body.dataset.view === v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join("")}</div>
+    ${stale ? `<div class="banner degraded" role="alert">${icon("alert")}<b>Disconnected.</b> Showing data from ${time(run.tick)}. Reconnecting, attempt 3. Actions are disabled until the server state is restored.</div>` : ""}
+    ${run.phase === "recovered" ? report(run) : ""}
     <section class="strip" aria-label="Live metrics">${metrics(run)}</section>
     <div class="middle">
       <section class="panel chartpanel"><header><h2>Telemetry</h2><span class="faint mono">last 8 min</span><span class="legend"><span><i style="--c:var(--series-payments)"></i>payments</span><span><i style="--c:var(--series-gateway)"></i>api-gateway</span></span></header><div id="charts"></div></section>
-      <section class="panel graphpanel"><header><h2>Dependencies</h2><span class="legend">errors travel upward</span></header><div class="graph">${graph(run, selected)}</div></section>
+      <section class="panel graphpanel"><header><h2>Dependencies</h2><span class="legend">↓ requests · ↑ failures</span></header><div class="graph">${graph(run, selected)}</div></section>
     </div>
     <section class="panel evidence"><header><div class="tabs" role="tablist">${[["logs", "Logs"], ["diff", "Deploy diff"], ["timeline", "Timeline"]].map(([id, label]) =>
       `<button role="tab" data-tab="${id}" aria-selected="${tab === id}">${icon(id === "timeline" ? "clock" : id)}${label}</button>`).join("")}</div>
@@ -254,12 +284,12 @@ function render() {
       <div class="tabbody" role="tabpanel">${evidence(key, tab, "")}</div></section>
   </main>
   <aside aria-label="Voice assistant">
-    <div class="voicehead"><h2>Spectre voice</h2><span class="faint">ElevenLabs</span><span class="spacer"></span><span class="badge healthy"><i class="dot"></i>Connected</span></div>
-    <div class="wave ${speaking ? "" : "idle"}">${bars(64, 46, 6, key.charCodeAt(0))}<p><b>${speaking ? "Spectre speaking" : "Waiting for your decision"}</b><span>mic on</span></p></div>
+    <div class="voicehead"><h2>Spectre voice</h2><span class="faint">ElevenLabs</span><span class="spacer"></span><span class="badge ${voiceState === "error" ? "critical" : voiceState === "idle" ? "" : "healthy"}">${voiceState === "error" ? "Unavailable" : voiceState === "idle" ? "Offline" : "Connected"}</span></div>
+    ${stage(key, demoLabel)}
     <div class="talk">${talkHtml(talk)}</div>
-    ${approvalCard(run)}${controls(demoLabel)}
+    ${approvalCard(run, stale)}
   </aside>
-  <div class="dock"><div class="said">${bars(9, 20, 5, 3)}<p>${last.text}</p></div>${approvalCard(run)}${controls(demoLabel)}</div>`;
+  <div class="dock"><div class="said">${bars(9, 20, 5, 3)}<p>${last.text}</p></div>${approvalCard(run, stale)}${controls(demoLabel)}</div>`;
 
   drawCharts(run);
   document.documentElement.style.setProperty("--dock", `${$(".dock").offsetHeight + 8}px`);
@@ -291,8 +321,8 @@ document.addEventListener("click", e => {
   if (d.demo !== undefined && key === "b") $(".approval .primary")?.focus();
 });
 document.addEventListener("input", e => { if (e.target.id === "q") $(".tabbody").innerHTML = evidence(key, "logs", e.target.value); });
-document.addEventListener("keydown", e => { if (e.target.tagName !== "INPUT" && "123".includes(e.key)) go("abc"[e.key - 1]); });
+document.addEventListener("keydown", e => { if (e.target.tagName !== "INPUT" && "123456".includes(e.key)) go("abcdef"[e.key - 1]); });
 addEventListener("resize", () => drawCharts(states[key]));
 
 document.body.classList.toggle("clean", new URLSearchParams(location.search).has("clean"));
-document.fonts.ready.then(() => go("abc".includes(location.hash[1] || "-") ? location.hash[1] : "a"));
+document.fonts.ready.then(() => go("abcdef".includes(location.hash[1] || "-") ? location.hash[1] : "a"));

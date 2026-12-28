@@ -7,7 +7,7 @@ const page = pathToFileURL(`${here}index.html`).href;
 const browser = await chromium.launch();
 const sizes = { "desktop-1440": [1440, 900], "desktop-1280": [1280, 800], mobile: [390, 844] };
 for (const [name, [width, height]] of Object.entries(sizes)) {
-  for (const state of ["a", "b", "c"]) {
+  for (const state of ["a", "b", "c", "d", "e", "f"]) {
     const mobile = name === "mobile";
     const tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: mobile ? 2 : 1, hasTouch: mobile, isMobile: mobile });
     const problems = [];
