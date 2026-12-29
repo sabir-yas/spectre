@@ -4,6 +4,9 @@ from random import Random
 from statistics import quantiles
 from time import perf_counter
 
+from .eval import fixtures
+from .eval.cases import BY_ID
+from .eval.score import score
 from .sim.engine import Refused
 from .sim.run import Simulation, replay
 from .store import MAX_RUNS, Store
@@ -23,17 +26,24 @@ def timed(work):
 
 def scripted(seed):
     """A run with commands at random moments, including ones that get refused."""
-    random, run = Random(seed), Simulation("bench", seed, 5)
+    random, run = Random(seed), Simulation("bench", seed, 5, 1 + seed % 2)
     run.advance(240)
     for i in range(12):
         run.advance(random.randint(0, 20))
-        name = random.choice(["propose", "approve", "cancel", "pause", "resume"])
+        name = random.choice(["propose", "propose_limit", "approve", "cancel", "pause", "resume"])
         try:
-            run.command(name, f"p{i}" if name == "propose" else run.state.proposal_id)
+            run.command(name, f"p{i}" if name.startswith("propose") else run.state.proposal_id)
         except Refused:
             pass
     run.advance(60)
     return run
+
+
+def evaluation():
+    """Scoring every fixture, which is what one load of the workspace does before stored sessions."""
+    traces = fixtures.build()
+    report(f"score {len(traces)} traces", [timed(lambda: [score(t, BY_ID[t.case_id]) for t in traces]) for _ in range(100)])
+    print(f"mean fixture trace {sum(len(t.model_dump_json()) for t in traces) // len(traces)} bytes")
 
 
 def main():
@@ -51,13 +61,17 @@ def main():
     diverged = 0
     for seed in range(500):
         live = scripted(seed)
-        rebuilt = replay("bench", seed, 5, live.commands, live.sim.tick)
+        rebuilt = replay("bench", seed, 5, live.commands, live.sim.tick, live.incident)
         diverged += rebuilt.state != live.state or list(rebuilt.log) != list(live.log)
     print(f"replay divergence: {diverged} of 500 scripted runs")
 
     live = scripted(1)
     print(f"snapshot {len(live.state.model_dump_json())} bytes, "
           f"mean event {sum(len(e.model_dump_json()) for e in live.log) // len(live.log)} bytes")
+
+    run = Simulation("bench", 7, 5, 2)
+    report("incident 2, one tick", [timed(run.advance) for _ in range(3600)])
+    evaluation()
 
 
 if __name__ == "__main__":

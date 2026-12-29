@@ -1,22 +1,7 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
-import { API, button } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import { API, button, fixturesOnly } from "./helpers";
 
 const region = (page: Page, name: string) => page.getByRole("region", { name });
-
-/** Other tests record sessions in parallel; show only fixtures where the content must be stable. */
-async function fixturesOnly(page: Page) {
-  await page.route(`${API}/evals/results`, async (route: Route) => {
-    const body = await (await route.fetch()).json();
-    body.results = body.results.filter((r: { note: string }) => r.note);
-    body.summary = body.summary.map((s: { source: string }) => {
-      const mine = body.results.filter((r: { source: string }) => r.source === s.source);
-      const count = (outcome: string) => mine.filter((r: { outcome: string }) => r.outcome === outcome).length;
-      return { source: s.source, total: mine.length, passed: count("pass"), failed: count("fail"),
-        inconclusive: count("inconclusive"), not_measured: count("not_measured"), reviewed: 0 };
-    });
-    await route.fulfill({ json: body });
-  });
-}
 
 test("sources are separate, empty ones say so, and nothing is combined", async ({ page }) => {
   await fixturesOnly(page);

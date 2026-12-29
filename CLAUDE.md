@@ -4,8 +4,9 @@ Optimize for a reviewer who has 90 seconds, no account, and no microphone.
 Read README.md and run its checks before changing behavior.
 
 ## Current boundaries
-- api/sim is the pure simulation, api/store.py owns state, api/main.py is transport. Commands are POST /runs/{key}/{action}; /runs/{key}/stream is a read-only WebSocket.
-- web/app/page.tsx composes web/components; web/lib holds the API adapter, run state, UI state, the four ElevenLabs client tools and the scripted demo. Never expose approval as an agent tool.
+- api/sim is the pure simulation, api/store.py owns state, api/main.py is transport. api/eval holds the
+  evaluation cases and ground truth; sim, store and stream code never import it. Commands are POST /runs/{key}/{action}; /runs/{key}/stream is a read-only WebSocket.
+- web/app/page.tsx composes web/components; web/lib holds the API adapter, run state, UI state, the six ElevenLabs client tools and the scripted demo. Never expose approval as an agent tool.
 - Approval is currently a UI convention. Anyone with the run ID can call the API. No auth, persistence, TTL or real infrastructure. See docs/decisions.md.
 - Preserve free manual mode. Keep synthetic data explicitly labeled. Never run paid tests, publish, or provision resources without user direction.
 - Keep changes small and runnable. Report commands, observed results and remaining limitations. Never invent benchmark numbers.

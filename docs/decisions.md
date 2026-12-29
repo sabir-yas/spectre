@@ -92,6 +92,39 @@ answered from memory. A contextual update on each phase change tells it what hap
 carries no proposal ID and adds no tool, so approval stays out of the agent's reach. The prompt still asks
 it to inspect before describing status, since neither measure can force a model to.
 
+## 18. Incident 2 looks like incident 1 on purpose
+A traffic surge saturates the database, so connections are held longer, the unchanged pool fills and the
+same `PoolTimeout` appears. A harmless deploy rolls out at the same moment. Nothing the agent reads names
+the scenario, and the UI no longer marks a "suspected root cause". Traffic and database load against
+baseline are what separate the two.
+
+## 19. A wrong remediation runs and fails
+Refusing a rollback during a surge would hand the agent the answer. Any catalogue action with something to
+act on goes to approval; if approved and ineffective it completes, is reported as failed and the incident
+is open again. A rate limit that does not help is lifted. Only actions with nothing to act on are refused.
+The preset admits 60% of traffic, so the surge ends "mitigated": no failures, about 40% still rejected.
+Rejected requests are counted separately and "recovered" requires both to be zero.
+
+## 20. Evaluation reads traces, and never words
+Deterministic rules look at which tools ran, in what order, and whether the agent looked again after an
+operator action. Anything about what was said is left for a person. There is no keyword matching and no
+LLM judge. Worst result wins: fail, then inconclusive, then not measured, then pass. An absence only passes
+if the agent did something, so an empty trace cannot score well. Sources (live, scripted, fixture) are
+never added together, and only live sessions get timing and word counts.
+
+## 21. The browser records, the server scores
+Only the browser sees transcripts and tool calls, so it builds the trace; the server adds seed, commands
+and commit, scrubs identifiers and stores JSON under `evals/` (gitignored, 200 files, 512 KB each). The
+endpoints exist only with `SPECTRE_EVAL=1` and have no authentication. "Source" is claimed by the client,
+like `origin`. Re-simulating state and reading back recorded behaviour are separate; neither calls a tool.
+
+## 22. Instrumentation can change the behaviour it measures
+`record_diagnosis` is optional, but having it listed may prompt an agent to commit to a cause earlier, or
+to investigate more, than it would without it. The prompt asks for it, which adds to that effect. It is
+never required: a skipped call falls back to what the agent proposed unprompted, then to human review,
+then to inconclusive. Contextual updates (17) likewise help the stale-state case they are tested by.
+Compare configurations only with the same prompt version and tool list, both recorded per session.
+
 ## Known weaknesses, by priority
 | Weakness | Planned with |
 | --- | --- |
@@ -100,7 +133,9 @@ it to inspect before describing status, since neither measure can force a model 
 | A clock tick over 100 runs can stall the event loop (see performance.md) | Before hosting |
 | Public agent ID lets anyone spend credits | Before hosting (private agent, short-lived sessions, budget) |
 | The real ElevenLabs path is only checked by hand; tests use a mock | Manual check (voice-setup.md) |
-| One scenario where rollback is always right, so diagnosis is untested | Second-scenario milestone |
-| Logs reach the model as tool output; only the prompt says they are untrusted | Second-scenario milestone (evals) |
+| Evaluation endpoints are unauthenticated; keep `SPECTRE_EVAL` off on any shared host | Before hosting |
+| Fixtures test the scorer only; no live evaluation has been recorded yet | Manual check |
+| Two hand-tuned scenarios; an agent could learn them | Later |
+| Logs reach the model as tool output; only the prompt says they are untrusted (one eval case) | Before hosting |
 | Screenshot baselines exist for Windows only | CI milestone |
 | No CI | Final milestone |

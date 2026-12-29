@@ -1,6 +1,6 @@
 /* Measured on the rendered page: WCAG AA text contrast, named controls and target sizes. */
 import { expect, test, type Page } from "@playwright/test";
-import { approve, advance, button, connection, open, start } from "./helpers";
+import { approve, advance, button, connection, fixturesOnly, open, start } from "./helpers";
 
 /** Every visible piece of text whose contrast against what is behind it is under 4.5:1. */
 const lowContrast = (page: Page) => page.evaluate(() => {
@@ -94,4 +94,17 @@ test("reduced motion stops every animation, including the failure flow", async (
   expect(await page.evaluate(() => document.getAnimations().length)).toBeGreaterThan(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
+test("the evaluation workspace passes the same checks", async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" }); // tool rows fade in; measure them at rest
+  if (info.project.name === "desktop") await page.setViewportSize({ width: 1280, height: 800 });
+  await fixturesOnly(page);
+  await page.goto("/evals");
+  await expect(page.getByRole("region", { name: "Fixtures" })).toContainText("of 16 passed");
+  await check(page, "evaluation overview");
+  await page.getByRole("region", { name: "Failure analysis" }).getByRole("button", { name: /Inspects before/ }).click();
+  await page.getByRole("button", { name: "Show evidence" }).first().click();
+  await check(page, "evaluation detail");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

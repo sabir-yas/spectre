@@ -1,5 +1,5 @@
 /* Pieces of the evaluation workspace. Every number shown comes from a stored or fixture trace. */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { evals, type Detail, type Entry, type Outcome, type Result } from "../lib/evals";
 import { simTime } from "../lib/time";
 import { Icon, type IconName } from "./icons";
@@ -55,6 +55,9 @@ const ORDER: Outcome[] = ["fail", "inconclusive", "not_measured", "pass"];
 export function CaseDetail({ detail, onReviewed }: { detail: Detail; onReviewed: () => void }) {
   const { result, case: item, trace, reproduces, reviewable } = detail;
   const [cited, setCited] = useState<number[]>([]);
+  // The lists can be taller than the screen, and on a phone the detail sits below them.
+  const top = useRef<HTMLElement>(null);
+  useEffect(() => { top.current?.scrollIntoView({ block: "start" }); }, []);
   const checks = [...result.checks].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
   const said = trace.entries.filter(e => e.kind === "agent");
   const { diagnosis, metrics, config } = result;
@@ -65,7 +68,7 @@ export function CaseDetail({ detail, onReviewed }: { detail: Detail; onReviewed:
     ["Model", config.model || "unknown"], ["Code", trace.commit || "unknown"],
     ["State re-simulation", reproduces == null ? "nothing to check" : reproduces ? "matches the recording" : "does not match"],
   ];
-  return <article className="detail" aria-label="Evaluation detail">
+  return <article className="detail" ref={top} aria-label="Evaluation detail">
     <header><Badge outcome={result.outcome} /><h2>{result.title}</h2></header>
     {result.note && <p className="warnnote">{result.note}</p>}
     <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -97,14 +100,14 @@ export function CaseDetail({ detail, onReviewed }: { detail: Detail; onReviewed:
       </li>)}</ul>
     </section>
 
-    <section aria-label="Diagnosis"><h3>Diagnosis</h3>
+    {(diagnosis.structured || item.checks.some(x => x.kind === "diagnosis")) && <section aria-label="Diagnosis"><h3>Diagnosis</h3>
       <dl className="facts">
         <div><dt>Recorded by tool</dt><dd>{diagnosis.structured?.replace("_", " ") ?? "not recorded"}</dd></div>
         <div><dt>Observed in behaviour</dt><dd>{diagnosis.observed?.replace("_", " ") ?? "nothing to infer"}</dd></div>
         <div><dt>Reviewed by a person</dt><dd>{diagnosis.reviewed ? OUTCOME[diagnosis.reviewed][0] : "not reviewed"}</dd></div>
         <div><dt>Verdict</dt><dd><Badge outcome={diagnosis.outcome} /> <span className="faint">{diagnosis.basis}</span></dd></div>
       </dl>
-    </section>
+    </section>}
 
     <section aria-label="Measurements"><h3>Measurements</h3>
       <dl className="facts">

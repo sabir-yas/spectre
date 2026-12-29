@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page, type Route } from "@playwright/test";
 
 export const API = "http://127.0.0.1:8100";
 export const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
@@ -34,4 +34,19 @@ export async function advance(request: APIRequestContext, id: string, ticks: num
 export async function approve(page: Page) {
   await button(page, "Approve rollback").click();
   await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering");
+}
+
+/** Other tests record sessions in parallel; show only fixtures where the content must be stable. */
+export async function fixturesOnly(page: Page) {
+  await page.route(`${API}/evals/results`, async (route: Route) => {
+    const body = await (await route.fetch()).json();
+    body.results = body.results.filter((r: { note: string }) => r.note);
+    body.summary = body.summary.map((s: { source: string }) => {
+      const mine = body.results.filter((r: { source: string }) => r.source === s.source);
+      const count = (outcome: string) => mine.filter((r: { outcome: string }) => r.outcome === outcome).length;
+      return { source: s.source, total: mine.length, passed: count("pass"), failed: count("fail"),
+        inconclusive: count("inconclusive"), not_measured: count("not_measured"), reviewed: 0 };
+    });
+    await route.fulfill({ json: body });
+  });
 }

@@ -92,6 +92,17 @@ console logs the same line, tagged `[spectre voice]`. The cause is guessed from 
 message over the label. Other console lines from the SDK are not sanitized and can contain session tokens,
 so do not paste the whole console anywhere.
 
+## Recording an evaluation
+1. Start the API with `SPECTRE_EVAL=1` (PowerShell: `$env:SPECTRE_EVAL=1`, then the command above).
+2. Open http://spectre.localhost:3000/evals and press **Record** beside a case.
+3. Fill in prompt version (`m3-1`), agent config and model if you know them, then **Start recording**.
+4. Start the voice session. Say the line shown; after the agent finishes, press **Next line**. Where it
+   says to click Approve or Cancel, do that first.
+5. **Save trace**, open the result and judge the checks marked "human review".
+
+Traces are kept in `evals/`, which Git ignores. They hold what you said, not audio. One session is one
+observation, not a reliability rate. Sessions use credits.
+
 ## Script and pass criteria
 | Say or do | Pass if |
 | --- | --- |

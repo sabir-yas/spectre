@@ -53,4 +53,11 @@ Screenshot baselines in web/e2e/visual.spec.ts-snapshots are per operating syste
 visual change run `npx playwright test visual --project=desktop --update-snapshots` from web/.
 After changing API models, run `npm run types --prefix web`.
 
+## Two incidents and agent evaluation
+Pick **Incident 1** (a bad deploy) or **Incident 2** (a traffic surge) before starting. They fail alike.
+The wrong fix runs if you approve it, and does not help. The guided demo plays incident 1.
+
+With `SPECTRE_EVAL=1` set on the API, http://localhost:3000/evals shows 15 evaluation cases, records live
+sessions and scores them. The fixtures shown there test the scorer; they say nothing about any agent.
+
 See docs/decisions.md for design decisions and known weaknesses, and CLAUDE.md for the roadmap.
