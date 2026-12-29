@@ -75,14 +75,9 @@ Rules
 
 ## Run
 Put the public agent ID in `web/.env.local` as `NEXT_PUBLIC_AGENT_ID` and restart Next.js.
-On this machine Docker holds ports 8000 and 8001, so use 8010:
-
-```
-.venv\Scripts\python -m uvicorn api.main:app --reload --host 127.0.0.1 --port 8010
-npm run dev --prefix web -- --hostname 127.0.0.1
-```
-with `NEXT_PUBLIC_API_URL=http://localhost:8010` in `web/.env.local`. Open http://spectre.localhost:3000,
-which is the origin on the allowlist. Browsers resolve `*.localhost` to this machine and treat it as
+Start both servers as in the [README](../README.md#run-it-locally). If port 8000 is taken, add `--port 8010`
+to the uvicorn command and set `NEXT_PUBLIC_API_URL=http://localhost:8010` in `web/.env.local`.
+Open http://spectre.localhost:3000, which is the origin on the allowlist. Browsers resolve `*.localhost` to this machine and treat it as
 secure, so the microphone works over HTTP. The API accepts it and `localhost:3000` by default.
 `SPECTRE_ORIGIN` replaces both and takes a comma separated list.
 

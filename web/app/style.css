@@ -205,7 +205,7 @@ mark { background:var(--accent-dim); color:var(--accent) }
 .msg.you p { background:var(--raised); border:1px solid var(--border); border-radius:var(--r-l); padding:6px 10px; align-self:flex-start }
 .chip { font:11px var(--mono); border:1px dashed var(--border-strong); border-radius:var(--r-s); padding:0 4px; color:var(--text-2) }
 .tool { border:1px solid var(--border); border-radius:var(--r-m); background:var(--bg); flex:none; animation:enter .25s ease-out }
-.tool summary { list-style:none; display:flex; align-items:center; gap:8px; padding:5px 9px; cursor:pointer; font:12.5px var(--mono); color:var(--text-2) }
+.tool summary { list-style:none; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:5px 9px; cursor:pointer; font:12.5px var(--mono); color:var(--text-2) }
 .tool summary::-webkit-details-marker { display:none }
 .tool summary:hover { color:var(--text); background:var(--surface) }
 .tool .res { margin-left:auto; color:var(--text-3); white-space:nowrap }

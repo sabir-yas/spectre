@@ -147,8 +147,8 @@ speaking, so all three show "not measured". Silent "..." turns are not counted. 
 the person said more than the case's lines is not taken as the agent's own conclusion.
 
 ## 26. One shell, and incident controls only where there is an incident
-A labelled, collapsible sidebar, one reading column and a docked assistant, chosen from two prototypes
-in design/m45. The incident list is a screen of its own and can be revisited without ending a run.
+A labelled, collapsible sidebar, one reading column and a docked assistant, chosen from two
+prototyped directions. The incident list is a screen of its own and can be revisited without ending a run.
 The system map and horizontal timeline come from the denser prototype; its bottom voice deck does not,
 because the transcript needs the height. The list's previews are generated from the simulation into a
 committed file, so showing them creates no run; a test fails if the two drift.
@@ -165,5 +165,4 @@ committed file, so showing them creates no run; a test fails if the two drift.
 | Fixtures test the scorer only; no live evaluation has been recorded yet | Manual check |
 | Two hand-tuned scenarios; an agent could learn them | Later |
 | Logs reach the model as tool output; only the prompt says they are untrusted (one eval case) | Before hosting |
-| Screenshot baselines exist for Windows only | CI milestone |
-| No CI | Final milestone |
+| Screenshot baselines exist for Windows only; CI skips those specs | Later |
