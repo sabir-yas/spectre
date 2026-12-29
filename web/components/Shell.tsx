@@ -34,5 +34,6 @@ export function Nav({ current, onSelect }: { current: string; onSelect: (target:
   return <nav className="rail-nav" aria-label="Sections">
     {NAV.map(([id, label, icon]) => <button key={id} aria-label={label} title={label}
       aria-current={current === id} onClick={() => onSelect(id)}><Icon name={icon} /></button>)}
+    <a href="/evals" aria-label="Evaluations" title="Evaluations"><Icon name="shield" /></a>
   </nav>;
 }

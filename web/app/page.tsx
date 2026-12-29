@@ -121,6 +121,7 @@ function Console() {
           {picker(busy, setChosen)}
           <button className="btn primary" disabled={busy} onClick={() => start()}>Start simulation</button>
           <button className="btn" disabled={busy} onClick={toggleDemo}>Watch the guided demo</button>
+          <a className="btn" href="/evals">Evaluations</a>
         </div>
       </div> : <>
         <IncidentHeader run={run}>
@@ -131,6 +132,7 @@ function Console() {
         <div className="mobiletabs" role="group" aria-label="View">
           {VIEWS.map(view => <button key={view} aria-pressed={ui.view === view}
             onClick={() => ui.setView(view)}>{view[0].toUpperCase() + view.slice(1)}</button>)}
+          <a href="/evals">Evals</a>
         </div>
         {stale && <Stale run={run} attempt={attempt} />}
         <Summary run={run} disabled={restartBlocked} onRestart={() => start()} />
