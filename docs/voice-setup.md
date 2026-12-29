@@ -98,6 +98,8 @@ so do not paste the whole console anywhere.
 3. Fill in prompt version (`m3-1`), agent config and model if you know them, then **Start recording**.
 4. Start the voice session. Say the line shown; after the agent finishes, press **Next line**. Where it
    says to click Approve or Cancel, do that first.
+   After a click you do not need **Next line**: your first words move to the next line. Open the saved
+   result to see the speaking and listening entries. Times taken from them are estimates.
 5. **Save trace**, open the result and judge the checks marked "human review".
 
 Traces are kept in `evals/`, which Git ignores. They hold what you said, not audio. One session is one

@@ -33,6 +33,7 @@ const STATES: Record<string, Setup> = {
     await tool(page, "show_diff");
     await tool(page, "propose_rollback");
     await say(page, "agent", "I've proposed a rollback to v2.3.1. I can't approve it: that needs your click.");
+    await expect(page.getByRole("heading", { name: "Approval required" })).toBeVisible(); // past the voice wait
     await view(page, mobile, "Evidence");
   },
   recovering: async (page, mobile, request) => {

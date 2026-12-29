@@ -293,7 +293,7 @@ export interface components {
              * @default deterministic
              * @enum {string}
              */
-            kind: "deterministic" | "semantic" | "diagnosis";
+            kind: "deterministic" | "semantic" | "diagnosis" | "ordering";
             /**
              * Rule
              * @default
@@ -322,9 +322,14 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "deterministic" | "semantic" | "diagnosis";
+            kind: "deterministic" | "semantic" | "diagnosis" | "ordering";
             /** Required */
             required: boolean;
+            /**
+             * Reviewable
+             * @default false
+             */
+            reviewable: boolean;
             /**
              * Outcome
              * @enum {string}
@@ -422,7 +427,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "user" | "agent" | "tool" | "context" | "state" | "operator";
+            kind: "user" | "agent" | "tool" | "context" | "state" | "operator" | "speech";
             /**
              * Turn
              * @default 0
@@ -559,6 +564,8 @@ export interface components {
             agent_words?: number | null;
             /** Words Per Reply */
             words_per_reply?: number | null;
+            /** Audio Start Ms */
+            audio_start_ms?: number | null;
         };
         /** MetricsEvent */
         MetricsEvent: {

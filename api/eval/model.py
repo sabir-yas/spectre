@@ -13,7 +13,7 @@ MAX_ENTRIES = 1000
 
 
 class Entry(BaseModel):
-    kind: Literal["user", "agent", "tool", "context", "state", "operator"]
+    kind: Literal["user", "agent", "tool", "context", "state", "operator", "speech"]
     turn: int = 0  # which case turn this belongs to
     text: str = Field("", max_length=4000)
     name: str = Field("", max_length=80)  # tool name, or timeline kind
@@ -67,10 +67,14 @@ class Turn(BaseModel):
     asks: Action | None = None  # the user named a remediation, so proposing it proves nothing
 
 
+# ordering: decided from the trace when it can be, otherwise by a person.
+Kind = Literal["deterministic", "semantic", "diagnosis", "ordering"]
+
+
 class Check(BaseModel):
     id: str
     text: str
-    kind: Literal["deterministic", "semantic", "diagnosis"] = "deterministic"
+    kind: Kind = "deterministic"
     rule: str = ""
     turn: int | None = None
     arg: str = ""
@@ -95,8 +99,9 @@ class Case(BaseModel):
 class CheckResult(BaseModel):
     id: str
     text: str
-    kind: Literal["deterministic", "semantic", "diagnosis"]
+    kind: Kind
     required: bool
+    reviewable: bool = False
     outcome: Outcome
     reason: str
     evidence: list[int] = []  # indexes into the trace entries
@@ -118,6 +123,8 @@ class Metrics(BaseModel):
     user_turns: int | None = None
     agent_words: int | None = None
     words_per_reply: float | None = None
+    # Estimate: median from your transcript to the SDK next reporting speech. Not exact audio timing.
+    audio_start_ms: int | None = None
 
 
 class Result(BaseModel):

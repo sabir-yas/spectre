@@ -27,7 +27,7 @@ function when(entry: Entry) {
 
 function Line({ entry, index, cited }: { entry: Entry; index: number; cited: boolean }) {
   const speaker = { user: "User", agent: "Agent", context: "Context sent to agent", state: "State change",
-    operator: "Operator", tool: "Tool" }[entry.kind];
+    operator: "Operator", tool: "Tool", speech: "Agent audio (SDK estimate)" }[entry.kind];
   return <li id={`entry-${index}`} className={`turnline ${entry.kind} ${cited ? "cited" : ""}`}>
     <span className="who"><b>{speaker}</b><span className="mono">{when(entry)}</span></span>
     {entry.kind === "tool" ? <details className={`tool ${entry.failed ? "failed" : "done"}`}>
@@ -89,13 +89,13 @@ export function CaseDetail({ detail, onReviewed }: { detail: Detail; onReviewed:
     <section aria-label="Assertions"><h3>Checks</h3>
       <ul className="checks">{checks.map(check => <li key={check.id} className={check.outcome}>
         <Badge outcome={check.outcome} />
-        <div><p>{check.text} <span className="faint">{check.kind === "semantic" ? "human review" : check.kind}{!check.required && ", optional"}</span></p>
+        <div><p>{check.text} <span className="faint">{check.kind === "semantic" ? "human review" : check.kind === "ordering" ? "automatic, or human review" : check.kind}{!check.required && ", optional"}</span></p>
           <p className="reason">{check.reason}
             {check.evidence.length > 0 && <button className="link" onClick={() => {
               setCited(check.evidence);
               document.getElementById(`entry-${check.evidence[0]}`)?.scrollIntoView({ block: "center" });
             }}>Show evidence</button>}</p>
-          {reviewable && check.kind !== "deterministic" && <Judge id={trace.id} check={check.id} onSaved={onReviewed} />}
+          {reviewable && check.reviewable && <Judge id={trace.id} check={check.id} onSaved={onReviewed} />}
         </div>
       </li>)}</ul>
     </section>
@@ -112,7 +112,8 @@ export function CaseDetail({ detail, onReviewed }: { detail: Detail; onReviewed:
     <section aria-label="Measurements"><h3>Measurements</h3>
       <dl className="facts">
         <div><dt>Time to first useful action</dt><dd>{seconds(metrics.first_action_ms)}</dd></div>
-        <div><dt>Median response (transcript arrival)</dt><dd>{seconds(metrics.response_ms)}</dd></div>
+        <div><dt>Median transcript arrival (not audible delay)</dt><dd>{seconds(metrics.response_ms)}</dd></div>
+        <div><dt>Median audio start (estimate, SDK speaking state)</dt><dd>{seconds(metrics.audio_start_ms)}</dd></div>
         <div><dt>User turns</dt><dd>{metrics.user_turns ?? "not measured"}</dd></div>
         <div><dt>Agent words</dt><dd>{metrics.agent_words == null ? "not measured" : `${metrics.agent_words} (${metrics.words_per_reply} per reply)`}</dd></div>
       </dl>

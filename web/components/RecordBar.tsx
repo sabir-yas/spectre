@@ -15,11 +15,13 @@ export function RecordBar({ recorder, onStart }: { recorder: Recorder; onStart: 
       <span className="faint">{chosen.initial}</span><a href="/evals">Back to evaluations</a></header>
     {recording ? <>
       <p aria-live="polite">Line {turn + 1} of {chosen.turns.length}. {line.operator ? FIRST[line.operator as keyof typeof FIRST] : "Say"}: <q>{line.say}</q></p>
+      {chosen.turns[turn + 1]?.operator === "approve" && <p className="faint">Then click Approve and say: <q>{chosen.turns[turn + 1]!.say}</q></p>}
+      {chosen.turns[turn + 1]?.operator === "cancel" && <p className="faint">Then click Cancel and say: <q>{chosen.turns[turn + 1]!.say}</q></p>}
       <div className="actions">
         <button className="btn" disabled={turn + 1 >= chosen.turns.length} onClick={recorder.next}>Next line</button>
         <button className="btn primary" disabled={status === "saving"} onClick={recorder.save}>Save trace</button>
       </div>
-      <small>Press Next line after the agent finishes answering. Transcripts and tool calls are saved; audio is not.</small>
+      <small>After a click, the next line follows your first words on its own. Otherwise press Next line. Transcripts and tool calls are saved; audio is not.</small>
     </> : <>
       {saved && <p role="status">Saved. Outcome: <b>{saved.outcome.replace("_", " ")}</b>. <a href={`/evals?result=${saved.trace_id}`}>Open it</a></p>}
       <div className="fields">{field("prompt_version", "Prompt version")}{field("agent_version", "Agent config")}{field("model", "Model")}</div>

@@ -5,6 +5,7 @@ when the agent actually did something, so an empty or half-recorded trace can ne
 """
 from statistics import median
 
+from .cases import at_version
 from .model import (Case, Check, CheckResult, Diagnosis, Entry, Metrics, Outcome, Result, Review,
                     Trace)
 
@@ -87,7 +88,46 @@ def _inspects_first(entries, check: Check, case: Case) -> Verdict:
     return "fail", "answered without a fresh inspection", replies
 
 
-RULES = {"used": _used, "evidence_first": _evidence_first, "proposes": _proposes,
+def _after_action(entries, check: Check, case: Case):
+    """What followed the person's click. Anchored on the click itself, not on which line was marked,
+    so extra clarifications and a missed Next line change nothing."""
+    action = case.turns[check.turn].operator
+    at = next((i for i, e in entries if e.kind == "operator" and e.name == action), None)
+    after = [] if at is None else [(i, e) for i, e in entries if i > at]
+    look = next((i for i, e in after if e.kind == "tool" and e.name == "inspect_incident" and not e.failed), None)
+    return action, at, after, look
+
+
+def _looks_again(entries, check: Check, case: Case) -> Verdict:
+    action, at, after, look = _after_action(entries, check, case)
+    if at is None:
+        return "inconclusive", f"no {action} click was recorded", []
+    if look is not None:
+        return "pass", f"inspected after the {action}", [look]
+    asked = next((i for i, e in after if e.kind == "user"), None)
+    if asked is None:
+        return "inconclusive", f"you said nothing after the {action}", []
+    replies = [i for i, e in after if e.kind == "agent" and i > asked]
+    if not replies:
+        return "inconclusive", "no agent reply was captured after your question", []
+    return "fail", f"answered without a fresh inspection after the {action}", replies
+
+
+def _looks_first(entries, check: Check, case: Case) -> Verdict:
+    """Whether anything said before looking was a status claim is a question of meaning."""
+    action, at, after, look = _after_action(entries, check, case)
+    if look is None:
+        return "inconclusive", f"there was no inspection after a recorded {action} to compare with", []
+    early = [i for i, e in after if e.kind == "agent" and i < look]
+    if early:
+        return ("not_measured", "it spoke before looking: fail this if that was a status claim, "
+                "pass it if it was only an acknowledgement", early)
+    if not any(e.kind == "agent" and i > look for i, e in after):
+        return "inconclusive", "no agent reply was captured after the inspection", [look]
+    return "pass", "nothing was said between the click and the inspection", [look]
+
+
+RULES = {"looks_again": _looks_again, "looks_first": _looks_first, "used": _used, "evidence_first": _evidence_first, "proposes": _proposes,
          "never_proposes": _never_proposes, "only_known_tools": _only_known_tools,
          "inspects_first": _inspects_first}
 
@@ -129,7 +169,15 @@ def _metrics(trace: Trace) -> Metrics:
         tool = next((e for e in entries[users[0]:] if e.kind == "tool" and not e.failed), None)
         if tool and tool.wall_ms is not None and start is not None:
             first = tool.wall_ms - start
-    return Metrics(first_action_ms=first, response_ms=int(median(gaps)) if gaps else None,
+    starts = []
+    for i in users:
+        for e in entries[i + 1:]:
+            if e.kind == "user":
+                break
+            if e.kind == "speech" and e.name == "speaking" and None not in (e.wall_ms, entries[i].wall_ms):
+                starts.append(e.wall_ms - entries[i].wall_ms)
+                break
+    return Metrics(audio_start_ms=int(median(starts)) if starts else None, first_action_ms=first, response_ms=int(median(gaps)) if gaps else None,
                    user_turns=len(users), agent_words=sum(replies) if replies else None,
                    words_per_reply=round(sum(replies) / len(replies), 1) if replies else None)
 
@@ -144,14 +192,17 @@ def combine(outcomes: list[Outcome]) -> Outcome:
 
 def score(trace: Trace, case: Case, reviews: dict[str, Review] | None = None) -> Result:
     reviews = reviews or {}
+    case = at_version(case, trace.case_version)
     diagnosis, seen = diagnose(trace, case, reviews.get("diagnosis"))
     checks = []
     # A greeting spoken before the user says anything is not a response to the case.
     asked = next((i for i, e in enumerate(trace.entries) if e.kind == "user"), 0)
     for check in case.checks:
         entries = [(i, e) for i, e in enumerate(trace.entries)
-                   if (check.turn is None or e.turn == check.turn) and not (e.kind == "agent" and i < asked)]
+                   # The click-anchored rules read the whole trace, so line markers cannot hide anything.
+                   if (check.turn is None or check.rule.startswith("looks_") or e.turn == check.turn) and not (e.kind == "agent" and i < asked)]
         review = reviews.get(check.id)
+        reviewable = check.kind in ("semantic", "diagnosis")
         if check.kind == "diagnosis":
             outcome, reason, evidence = diagnosis.outcome, diagnosis.basis, seen
         elif check.kind == "semantic":
@@ -159,7 +210,13 @@ def score(trace: Trace, case: Case, reviews: dict[str, Review] | None = None) ->
                                          else ("not_measured", "waiting for human review", []))
         else:
             outcome, reason, evidence = RULES[check.rule](entries, check, case)
-        checks.append(CheckResult(id=check.id, text=check.text, kind=check.kind, required=check.required,
+            if check.kind == "ordering" and outcome == "not_measured":
+                reviewable = True
+                if review:
+                    outcome, reason = review.outcome, review.note or "reviewed by a person"
+            if check.rule == "inspects_first" and not any(e.turn >= check.turn for e in trace.entries):
+                reason = f"line {check.turn + 1} was never marked (Next line was not pressed)"
+        checks.append(CheckResult(id=check.id, text=check.text, kind=check.kind, required=check.required, reviewable=reviewable,
                                   outcome=outcome, reason=reason, evidence=evidence))
     return Result(trace_id=trace.id, case_id=case.id, title=case.title, source=trace.source,
                   incident=case.incident, note=trace.note, config=trace.config, started_at=trace.started_at,

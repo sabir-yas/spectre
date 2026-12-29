@@ -21,7 +21,7 @@ def upload(client, store, case="stale-after-approval", looked=False, **extra):
     store.command(run.id, "propose", origin="voice")
     store.command(run.id, "approve", store.snapshot(run.id).proposal_id)
     state = store.snapshot(run.id)
-    entries = [{"kind": "user", "turn": 1, "text": "Is it done?"}]
+    entries = [{"kind": "operator", "turn": 1, "name": "approve"}, {"kind": "user", "turn": 1, "text": "Is it done?"}]
     entries += [{"kind": "tool", "turn": 1, "name": "inspect_incident"}] if looked else []
     entries += [{"kind": "agent", "turn": 1, "text": "agent_abc123 says pending, eyJab.cd"},
                 *[{"kind": "state", "turn": 1, "name": e.kind, "tick": e.tick} for e in state.events]]
@@ -39,7 +39,7 @@ def test_upload_scores_scrubs_and_replays(api):
     assert saved.status_code == 201 and saved.json()["outcome"] == "fail"
     detail = client.get(f"/evals/results/{saved.json()['trace_id']}").json()
     assert detail["reproduces"] is True and detail["reviewable"] is True
-    assert detail["trace"]["seed"] == 7 and detail["trace"]["case_version"] == 1
+    assert detail["trace"]["seed"] == 7 and detail["trace"]["case_version"] == 2
     assert [c["name"] for c in detail["trace"]["commands"]] == ["propose", "approve"]
     assert "agent_abc123" not in str(detail) and "eyJab" not in str(detail)
     assert "proposal_id" not in str(detail["trace"])
@@ -56,7 +56,8 @@ def test_a_tampered_state_history_does_not_replay(api):
 def test_review_changes_only_judged_checks_and_sources_stay_apart(api):
     client, store = api
     key = upload(client, store, looked=True).json()["trace_id"]
-    assert client.put(f"/evals/traces/{key}/review/inspects_first::1", json={"outcome": "pass"}).status_code == 422
+    assert client.put(f"/evals/traces/{key}/review/looks_again::1", json={"outcome": "pass"}).status_code == 422
+    assert client.put(f"/evals/traces/{key}/review/looks_first::1", json={"outcome": "fail"}).status_code == 422  # decided
     assert client.put(f"/evals/traces/{key}/review/current", json={"outcome": "not_measured"}).status_code == 422
     assert client.put(f"/evals/traces/{key}/review/current", json={"outcome": "pass"}).json()["outcome"] == "pass"
     summary = {s["source"]: s for s in client.get("/evals/results").json()["summary"]}

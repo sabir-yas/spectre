@@ -18,6 +18,8 @@ test("records a case with a real approval, and the stale answer fails", async ({
   await button(page, "Next line").click();
   await approve(page);
   await say(page, "you", "Is it done?");
+  // Next was already pressed, so speaking after the click does not advance a second time.
+  await expect(page.getByRole("region", { name: "Evaluation recording" })).toContainText("Line 2 of 2");
   await say(page, "agent", "No, it is still pending.");
 
   const bar = page.getByRole("region", { name: "Evaluation recording" });

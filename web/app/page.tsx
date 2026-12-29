@@ -15,6 +15,7 @@ import { useDemo } from "../lib/demo";
 import { useFeed } from "../lib/feed";
 import { useIncident } from "../lib/incident";
 import { useRecorder } from "../lib/trace";
+import { useApprovalEmphasis } from "../lib/emphasis";
 import { useUi, type View } from "../lib/ui";
 import { createTools, statusUpdate, useVoice } from "../lib/voice";
 
@@ -35,10 +36,19 @@ function Console() {
     ref: incident.ref, refresh: incident.refresh, live: incident.live, propose: incident.propose,
     show: ui.show, setFilter: ui.setFilter, highlight: ui.highlight, begin: feed.begin, record: recorder.tool,
   };
+  const [heard, setHeard] = useState({ agent: 0, you: 0 });
   const voice = useVoice(createTools(host, "voice"), (who, text) => {
+    // A silent turn arrives as "...", which is not the person speaking.
+    if (/[\p{L}\p{N}]/u.test(text)) setHeard(n => ({ ...n, [who]: n[who] + 1 }));
     feed.say(who, text, false, incident.ref.current?.tick);
     recorder.said(who, text, false);
   }, name => recorder.tool(name, {}, "", true, 0));
+  const waiting = useApprovalEmphasis(run, {
+    connected: voice.status === "connected", speaking: voice.speaking, agent: heard.agent, user: heard.you,
+  }, () => ui.highlight("approval"));
+  useEffect(() => {
+    if (voice.status === "connected") recorder.speech(voice.speaking);
+  }, [voice.speaking, voice.status]);
   const busy = Boolean(pending);
   const work = useRef<HTMLElement>(null);
 
@@ -156,7 +166,7 @@ function Console() {
       </>}
     </main>
     <VoiceRail voice={voice} demo={demo.status} items={feed.items} busy={busy} onVoice={toggleVoice} onDemo={toggleDemo}>
-      {run && <Approval run={run} busy={busy} stale={stale} focused={ui.focus === "approval"} onPropose={action => incident.propose("manual", action)} onDecide={decide} />}
+      {run && <Approval run={run} busy={busy} stale={stale} focused={ui.focus === "approval"} waiting={waiting} onPropose={action => incident.propose("manual", action)} onDecide={decide} />}
     </VoiceRail>
   </div>;
 }

@@ -13,13 +13,13 @@ const TEXT = {
     effect: "the rest get a 429", progress: "Applying rate limit", unit: "steps applied" },
 } satisfies Record<Action, object>;
 
-export function Approval({ run, busy, stale, focused, onDecide, onPropose }: {
-  run: Run; busy: boolean; stale: boolean; focused: boolean; onPropose: (action: Action) => void; onDecide: Decide;
+export function Approval({ run, busy, stale, focused, waiting, onDecide, onPropose }: {
+  run: Run; busy: boolean; stale: boolean; focused: boolean; waiting: boolean; onPropose: (action: Action) => void; onDecide: Decide;
 }) {
   const id = run.proposal_id, blocked = busy || stale, focus = focused ? "agent-focus" : "";
   const text = TEXT[run.action ?? "rollback"];
-  if (run.phase === "pending" && id) return <section className={`approval ${focus}`} aria-label="Approval required">
-    <h2><Icon name="shield" />Approval required</h2>
+  if (run.phase === "pending" && id) return <section className={`approval ${focus} ${waiting ? "waiting" : ""}`} aria-label="Approval required">
+    <h2><Icon name="shield" />{waiting ? "Awaiting your approval" : "Approval required"}</h2>
     <dl>
       <dt>Action</dt><dd>{text.action}</dd>
       <dt>{text.change[0]}</dt><dd>{text.change[1]}</dd>

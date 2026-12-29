@@ -19,7 +19,8 @@ export function useRecorder(run: Run | undefined, ref: { readonly current: Run |
   const [saved, setSaved] = useState<Result>();
   const [config, setConfig] = useState<Config>(BLANK);
   // Callbacks captured at voice session start read these, never render state.
-  const state = useRef({ on: false, turn: 0, began: 0, startedAt: "", scripted: false, events: 0, runId: "" });
+  const state = useRef({ on: false, turn: 0, began: 0, startedAt: "", scripted: false, events: 0, runId: "",
+    lines: [] as Case["turns"], speaking: false });
   const entries = useRef<Entry[]>([]);
 
   useEffect(() => {
@@ -67,16 +68,33 @@ export function useRecorder(run: Run | undefined, ref: { readonly current: Run |
       state.current = {
         on: true, turn: 0, began: performance.now(), startedAt: new Date().toISOString(),
         scripted: false, events: current.events.length, runId: current.id,
+        lines: chosen!.turns, speaking: false,
       };
       setTurn(0); setSaved(undefined); setProblem(""); setStatus("recording");
     },
-    next() { setTurn(++state.current.turn); },
+    next() {
+      const s = state.current;
+      setTurn(s.turn = Math.min(s.turn + 1, s.lines.length - 1));
+    },
     said(who: "agent" | "you", text: string, scripted: boolean) {
-      if (scripted) state.current.scripted = true;
+      const s = state.current;
+      if (scripted) s.scripted = true;
+      // Your first words after the required click belong to the next line. Pressing Next first
+      // moves past it, so the two can't both advance.
+      const needs = s.lines[s.turn + 1]?.operator;
+      if (who === "you" && /[\p{L}\p{N}]/u.test(text) && entries.current.some(e => e.kind === "operator" && e.name === needs))
+        setTurn(++s.turn);
       push(who === "agent" ? "agent" : "user", { text: text.slice(0, 4000) });
     },
     tool(name: string, params: object, result: string, failed: boolean, duration_ms: number) {
-      push("tool", { name: name.slice(0, 80), params: params as Entry["params"], result: result.slice(0, 8000), failed, duration_ms });
+      push("tool", { name: name.slice(0, 80), params: params as Entry["params"], result: result.slice(0, 8000), failed, duration_ms,
+        wall_ms: Math.max(0, Math.round(performance.now() - state.current.began - duration_ms)) }); // when invoked
+    },
+    /** The SDK's speaking state: close to what is heard, not exact. No audio is kept. */
+    speech(speaking: boolean) {
+      if (!state.current.on || speaking === state.current.speaking) return;
+      state.current.speaking = speaking;
+      push("speech", { name: speaking ? "speaking" : "listening" });
     },
     context(text: string) { push("context", { text }); },
     async save() {

@@ -125,6 +125,21 @@ never required: a skipped call falls back to what the agent proposed unprompted,
 then to inconclusive. Contextual updates (17) likewise help the stale-state case they are tested by.
 Compare configurations only with the same prompt version and tool list, both recorded per session.
 
+## 23. The highlight waits for speech, the proposal does not
+Transcripts and tool calls arrive when the agent generates a reply, before it is heard. Over WebRTC the
+installed SDK reports only a speaking/listening state: playback alignment never fires, so nothing ties
+audio to a sentence. A voice proposal appears at once with both buttons live, and its highlight waits for
+the reply that follows it and then 1.5 s of quiet. It stops waiting if you speak or the session ends,
+after 4 s with no speaking signal, or after 20 s. Manual and scripted proposals do not wait. WebSocket
+transport would give real alignment and is the next step if this feels wrong.
+
+## 24. A status answer is judged from the click, and meaning is left to a person
+Version 2 of the four after-a-click cases reads what followed the click itself, so a missed Next line or
+an extra confirmation changes nothing. Looking again is automatic. If the agent said anything before it
+looked, only a person can tell an acknowledgement from a status claim, so the check waits for review;
+failing it stands even if the agent then corrected itself. Traces recorded against version 1 are still
+scored by the version 1 rule, so their outcomes do not change.
+
 ## Known weaknesses, by priority
 | Weakness | Planned with |
 | --- | --- |

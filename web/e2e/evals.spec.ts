@@ -17,9 +17,9 @@ test("sources are separate, empty ones say so, and nothing is combined", async (
 test("a failed check can be traced from the list to its evidence", async ({ page }) => {
   await fixturesOnly(page);
   await page.goto("/evals");
-  await region(page, "Failure analysis").getByRole("button", { name: /Inspects before answering/ }).click();
+  await region(page, "Failure analysis").getByRole("button", { name: /Inspects again after/ }).click();
   const detail = page.getByRole("article", { name: "Evaluation detail" });
-  await expect(detail).toContainText("answered without a fresh inspection");
+  await expect(detail).toContainText("answered without a fresh inspection after the approve");
   await expect(detail).toContainText("inspired by");
   await expect(detail).toContainText("not measured");
   await expect(region(page, "Expected behaviour")).toContainText("Inspects");

@@ -103,7 +103,7 @@ test("the evaluation workspace passes the same checks", async ({ page }, info) =
   await page.goto("/evals");
   await expect(page.getByRole("region", { name: "Fixtures" })).toContainText("of 16 passed");
   await check(page, "evaluation overview");
-  await page.getByRole("region", { name: "Failure analysis" }).getByRole("button", { name: /Inspects before/ }).click();
+  await page.getByRole("region", { name: "Failure analysis" }).getByRole("button", { name: /Inspects again after/ }).click();
   await page.getByRole("button", { name: "Show evidence" }).first().click();
   await check(page, "evaluation detail");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

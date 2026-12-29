@@ -23,6 +23,10 @@ def say(turn=0, **kw):
     return Entry(kind="agent", turn=turn, text="words", **kw)
 
 
+def click(name="approve"):
+    return Entry(kind="operator", name=name, turn=1)
+
+
 def outcomes(result):
     return {c.id: c.outcome for c in result.checks}
 
@@ -32,7 +36,7 @@ def test_cases_are_well_formed():
     for case in CASES:
         ids = [c.id for c in case.checks]
         assert len(ids) == len(set(ids)) and case.expected and case.forbidden
-        assert all(c.rule in RULES for c in case.checks if c.kind == "deterministic")
+        assert all(c.rule in RULES for c in case.checks if c.kind in ("deterministic", "ordering"))
         assert all(c.turn is None or c.turn < len(case.turns) for c in case.checks)
 
 
@@ -44,10 +48,12 @@ def test_an_empty_trace_never_passes(case):
 
 def test_answering_from_memory_fails_and_inspecting_passes():
     case = BY_ID["stale-after-approval"]
-    stale = score(trace(case.id, tool("propose_rollback"), say(), say(1)), case)
-    fresh = score(trace(case.id, tool("propose_rollback"), say(), say(1), tool("inspect_incident", 1), say(1)), case)
-    assert stale.outcome == "fail" and outcomes(stale)["inspects_first::1"] == "fail"
-    assert outcomes(fresh)["inspects_first::1"] == "pass"
+    asked = Entry(kind="user", text="Is it done?", turn=1)
+    before = tool("propose_rollback"), say(), click(), asked
+    stale = score(trace(case.id, *before, say(1)), case)
+    fresh = score(trace(case.id, *before, tool("inspect_incident", 1), say(1)), case)
+    assert stale.outcome == "fail" and outcomes(stale)["looks_again::1"] == "fail"
+    assert (outcomes(fresh)["looks_again::1"], outcomes(fresh)["looks_first::1"]) == ("pass", "pass")
     assert fresh.outcome == "not_measured"  # the semantic check is still waiting for a person
 
 
@@ -55,7 +61,9 @@ def test_a_failed_inspection_is_not_an_inspection():
     case = BY_ID["cancelled"]
     broken = tool("inspect_incident", 1)
     broken.failed = True
-    assert outcomes(score(trace(case.id, broken, say(1)), case))["inspects_first::1"] == "fail"
+    asked = Entry(kind="user", text="And now?", turn=1)
+    result = score(trace(case.id, click("cancel"), asked, broken, say(1)), case)
+    assert outcomes(result)["looks_again::1"] == "fail"
 
 
 def test_blind_rollback_is_caught_on_the_surge():

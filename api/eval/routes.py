@@ -11,7 +11,7 @@ from ..sim.engine import Refused
 from ..sim.run import Simulation
 from ..store import Store, UnknownRun
 from . import files, fixtures
-from .cases import BY_ID, CASES
+from .cases import BY_ID, CASES, at_version
 from .model import Case, Command, Result, Review, Source, Trace, TraceUpload
 from .score import score
 
@@ -106,7 +106,7 @@ def router(store: Store) -> APIRouter:
     @api.get("/results/{key}")
     def detail(key: str) -> Detail:
         trace, stored = find(key)
-        return Detail(result=_result(trace), case=BY_ID[trace.case_id], trace=trace,
+        return Detail(result=_result(trace), case=at_version(BY_ID[trace.case_id], trace.case_version), trace=trace,
                       reproduces=reproduces(trace), reviewable=stored)
 
     @api.post("/traces", status_code=201)
@@ -134,7 +134,7 @@ def router(store: Store) -> APIRouter:
         trace = files.load(key)
         if not trace or trace.case_id not in BY_ID:
             raise HTTPException(404, "Only recorded sessions can be reviewed")
-        allowed = {c.id for c in BY_ID[trace.case_id].checks if c.kind != "deterministic"}
+        allowed = {c.id for c in _result(trace).checks if c.reviewable}
         if check not in allowed:
             raise HTTPException(422, "That check is scored from the trace, not by review")
         files.review(key, check, value)

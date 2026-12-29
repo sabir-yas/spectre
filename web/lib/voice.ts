@@ -60,7 +60,8 @@ export function createTools(host: ToolHost, origin: "voice" | "scripted") {
   async function propose(action: Action): Promise<Outcome> {
     if (!host.live()) return fail("Disconnected from the sandbox. Nothing was proposed.", "refused");
     if (!(await host.propose(origin, action)) || !host.ref.current) return fail("Proposal not created. Inspect the incident.", "refused");
-    host.highlight("approval");
+    // By voice the highlight waits for the agent to finish talking: see lib/emphasis.ts.
+    if (origin !== "voice") host.highlight("approval");
     return { result: describe(host.ref.current), summary: "awaiting approval" };
   }
 
