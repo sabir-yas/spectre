@@ -8,6 +8,8 @@ export default defineConfig({
   fullyParallel: true,
   workers: 4, // more browsers than this contend badly on a laptop and time out on first load
   timeout: 60_000,
+  // Screenshot baselines exist for Windows only; CI runs on Linux.
+  testIgnore: process.env.CI ? /visual\.spec\.ts$/ : undefined,
   use: { baseURL: WEB, trace: "retain-on-failure" },
   projects: [
     { name: "unit", testMatch: /\.unit\.ts$/ },

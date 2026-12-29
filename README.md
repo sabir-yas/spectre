@@ -52,6 +52,8 @@ The voice boundary is mocked, so a live call still needs checking by hand.
 Screenshot baselines in web/e2e/visual.spec.ts-snapshots are per operating system; after an intended
 visual change run `npx playwright test visual --project=desktop --update-snapshots` from web/.
 After changing API models, run `npm run types --prefix web`.
+CI runs the same suite on Linux without the screenshot specs (.github/workflows/ci.yml). Performance
+figures are never a CI gate.
 
 ## Two incidents and agent evaluation
 Pick **Incident 1** (a bad deploy) or **Incident 2** (a traffic surge) before starting. They fail alike.
