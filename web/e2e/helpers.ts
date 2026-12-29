@@ -29,3 +29,9 @@ export async function advance(request: APIRequestContext, id: string, ticks: num
   expect(response.ok()).toBe(true);
   return response.json();
 }
+
+/** Clicks Approve and waits until the server has accepted it, so a later `advance` moves a rollback. */
+export async function approve(page: Page) {
+  await button(page, "Approve rollback").click();
+  await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering");
+}

@@ -9,20 +9,21 @@ Node 24, headless Chromium, production Next build, API and browser on the same m
 ## Results
 | Measure | Target | Measured |
 | --- | --- | --- |
-| Tick, one run (engine, validation, fold) | p95 < 5 ms | p50 0.045, p95 0.122, max 6.8 ms (n=3600) |
-| Event to paint | p95 < 100 ms | p50 3, p95 6, max 18 ms (n=101), see below |
-| Reconnect once the network returns | < 3 s | p50 1.35, p95 2.44, max 2.44 s (n=20) |
+| Tick, one run (engine, validation, fold) | p95 < 5 ms | p50 0.056, p95 0.122, max 14.9 ms (n=3600) |
+| Event to paint, full dashboard | p95 < 100 ms | p50 18, p95 43, max 52 ms (n=101), see below |
+| Reconnect once the network returns | < 3 s | p50 1.38, p95 2.71, max 2.71 s (n=20) |
 | Duplicate event applications | 0 | 0 in tests that overlap and triple deliveries |
 | Replay divergence | 0 | 0 of 500 scripted runs |
-| Clock tick with 100 live runs | none | p50 15.8, p95 32.4, max 281 ms (n=200) |
+| Clock tick with 100 live runs | none | p50 14.2, p95 44.7, max 390 ms (n=200) |
 
 ## Method and limits
 - **Tick:** `perf_counter` around one `advance()`, over 3600 ticks of one run.
 - **Event to paint:** server `sent_at` to the first animation frame after the next DOM change. It leaves
   out the up to 20 ms a new event waits for the socket to poll, so add that for tick-to-paint.
-  Measured on the current minimal page; repeat it with the dashboard.
+  On the earlier minimal page it was p50 3, p95 6 ms; the dashboard redraws charts, graph and logs
+  on every batch.
 - **Reconnect:** Playwright closes and refuses the socket for 3 to 4.8 s, then times from allowing it
-  until the page shows LIVE. It does not cover a real network adapter dropping.
-- **Sizes:** a snapshot is about 130 KB (300 samples, 200 log lines); a mean event is 280 bytes.
+  until the page shows Live. It does not cover a real network adapter dropping.
+- **Sizes:** a snapshot is about 130 KB (300 samples, 200 log lines); a mean event is 300 bytes.
 - **100 runs:** ticking is synchronous on the event loop, so the worst case stalls every socket.
   Fine for a local demo; before hosting, tick only watched runs or move ticking off the loop.

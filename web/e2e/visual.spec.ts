@@ -1,7 +1,7 @@
 /* The six approved design states at the three review sizes, driven by the real simulation.
  * The clock is manual, so every pixel is reproducible. Baselines are per operating system. */
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { advance, button, connection, open, start } from "./helpers";
+import { approve, advance, button, connection, open, start } from "./helpers";
 
 const SIZES = { "desktop-1440": [1440, 900], "desktop-1280": [1280, 800], mobile: [390, 844] } as const;
 const stage = (page: Page) => page.getByTestId("stage");
@@ -38,8 +38,7 @@ const STATES: Record<string, Setup> = {
   recovering: async (page, mobile, request) => {
     const id = await start(page);
     await button(page, "Propose rollback").click();
-    await button(page, "Approve rollback").click();
-    await expect(page.getByTestId("status")).toHaveAttribute("data-state", "recovering recovering");
+    await approve(page);
     await advance(request, id, 26);
     await expect(page.getByTestId("node-payments")).toContainText("3/4 ok");
     await open(page, "Timeline");
@@ -48,7 +47,7 @@ const STATES: Record<string, Setup> = {
   recovered: async (page, mobile, request) => {
     const id = await start(page);
     await button(page, "Propose rollback").click();
-    await button(page, "Approve rollback").click();
+    await approve(page);
     await advance(request, id, 80);
     await expect(page.getByRole("region", { name: "Incident summary" })).toBeAttached();
     await open(page, "Timeline");

@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test";
-import { advance, button, clock, evidence, open, rate, start } from "./helpers";
+import { approve, advance, button, clock, evidence, open, rate, start } from "./helpers";
 
 test("the chart cursor reads real samples, by keyboard too", async ({ page }) => {
   await start(page);
@@ -24,8 +24,7 @@ test("the graph shows failure spreading upward and recovery replica by replica",
   await expect(page.getByText(/↑ 503/)).toHaveCount(2);
 
   await button(page, "Propose rollback").click();
-  await button(page, "Approve rollback").click();
-  await expect(page.getByTestId("status")).toHaveAttribute("data-state", "recovering recovering");
+  await approve(page);
   const seen: string[] = [];
   for (let restored = 1; restored <= 4; restored++) {
     await advance(request, id, 8); // one replica every 8 ticks
@@ -74,7 +73,7 @@ test("recovery ends with a measured before and after, and can be run again", asy
   const id = await start(page);
   await button(page, "Propose rollback").click();
   await expect(page.getByRole("region", { name: "Approval required" })).toContainText("v2.3.2 → v2.3.1");
-  await button(page, "Approve rollback").click();
+  await approve(page);
   const progress = page.getByRole("progressbar", { name: "Replicas restored" });
   await expect(progress).toHaveAttribute("aria-valuenow", "0");
   await advance(request, id, 16);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { advance, button, evidence, open } from "./helpers";
+import { approve, advance, button, evidence, open } from "./helpers";
 
 const talk = (page: Page) => page.getByRole("list", { name: "Conversation", includeHidden: true });
 const stage = (page: Page) => page.getByTestId("stage");
@@ -29,7 +29,7 @@ test("the demo runs without a microphone, is labelled, and stops at approval", a
   await expect(page.getByTestId("status")).toHaveAttribute("data-state", "pending critical");
   expect(approvals).toEqual([]);
 
-  await button(page, "Approve rollback").click();
+  await approve(page);
   await expect(talk(page)).toContainText("Rollback approved by click");
   await advance(request, id, 24);
   await expect(talk(page)).toContainText("I wouldn't call it recovered yet");

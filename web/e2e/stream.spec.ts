@@ -1,5 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { advance, button, clock, connection, incidentState, open, rate, start } from "./helpers";
+import { approve, advance, button, clock, connection, incidentState, open, rate, start } from "./helpers";
 
 type Proxy = { urls: string[]; block: boolean; drop: number; copies: number; live?: WebSocketRoute };
 
@@ -33,8 +33,7 @@ test("duplicated messages apply once", async ({ page, request }) => {
   network.copies = 3;
   const id = await start(page);
   await button(page, "Propose rollback").click();
-  await button(page, "Approve rollback").click();
-  await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering"); // or time moves before the approval lands
+  await approve(page);
   const run = await advance(request, id, 80);
   await expect(rate(page)).toContainText("0%");
   await expect(clock(page)).toContainText(time(run.tick));
@@ -80,7 +79,7 @@ test("a late REST response cannot rewind the dashboard", async ({ page, request 
     await held;
     await route.fulfill({ response });
   });
-  await button(page, "Approve rollback").click();
+  await approve(page);
   await expect(clock(page)).toBeVisible();
   await expect.poll(async () => (await (await request.get(`http://127.0.0.1:8100/runs/${id}`)).json()).phase)
     .toBe("recovering");

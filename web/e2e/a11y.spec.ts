@@ -1,6 +1,6 @@
 /* Measured on the rendered page: WCAG AA text contrast, named controls and target sizes. */
 import { expect, test, type Page } from "@playwright/test";
-import { advance, button, connection, open, start } from "./helpers";
+import { approve, advance, button, connection, open, start } from "./helpers";
 
 /** Every visible piece of text whose contrast against what is behind it is under 4.5:1. */
 const lowContrast = (page: Page) => page.evaluate(() => {
@@ -67,7 +67,7 @@ test("contrast, names and targets hold through the incident at 1280x800", async 
   await open(page, "Timeline");
   await button(page, "Propose rollback").click();
   await check(page, "approval");
-  await button(page, "Approve rollback").click();
+  await approve(page);
   await advance(request, id, 80);
   await expect(page.getByTestId("status")).toContainText("Resolved");
   await check(page, "recovered");

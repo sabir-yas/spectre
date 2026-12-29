@@ -53,14 +53,48 @@ The clock (`api/runner.py`) is the only user of wall time on the server. Heartbe
 timeouts use wall time, so pausing or changing speed cannot disconnect a client. Tests use a manual
 clock: `SPECTRE_MANUAL_CLOCK=1` adds an `/advance` endpoint that otherwise does not exist.
 
+## 11. Actions carry an origin, and only a person can approve
+Every envelope and timeline entry has `origin`: `system`, `manual`, `voice` or `scripted`. The engine
+refuses approve and cancel unless the origin is `manual`, so a voice or demo code path that tried
+would fail. The origin is **claimed by the client**: it is an audit label and a guard against our own
+bugs, not authorization. The schema version stayed 1 because nothing is persisted.
+
+## 12. The recovery summary is computed by the engine
+Snapshots keep 300 metric samples, so the pre-incident values disappear a few minutes after recovery.
+The engine records the first reading, the worst readings and the failed request count, and publishes
+them once, in the `run.changed` that marks recovery. A client that connects later still gets them.
+
+## 13. Disconnected means read-only
+While the stream is reconnecting, approve, cancel and propose are disabled for buttons and tools, and
+stale numbers are desaturated (not faded, which would cost contrast). The first message on the new
+socket either replays everything missed or is a snapshot, so actions return with current state.
+This is a UI rule. The server still protects approval with the proposal ID.
+
+## 14. The conversation panel holds only what happened
+It shows SDK transcripts, real tool calls with their real results, and the user's own approval.
+The SDK has no "thinking" signal, so that state is derived: a tool is running, or the user's turn
+has ended and the agent has not started speaking. The waveform draws the SDK's input or output
+frequency data and is flat otherwise, and under reduced motion.
+
+## 15. The guided demo is a script over the real tools
+Its lines are fixed, chipped "scripted", and take their numbers from tool results. It calls the same
+four tools with origin `scripted` and waits for the run to leave `pending`; it has no approve path.
+Stopping it, restarting the run or starting live voice abandons the script.
+
+## 16. No chart, graph, state or UI libraries
+Three small SVG charts, four nodes and one hook per concern were cheaper than adapting a library to
+the design. Geist is vendored from the Next.js distribution so builds need no network. The cost: we
+own chart interaction and accessibility, and there is no zoom or brushing.
+
 ## Known weaknesses, by priority
 | Weakness | Planned with |
 | --- | --- |
-| No authentication, ownership or rate limits (pause and resume included) | Before hosting |
+| No authentication, ownership or rate limits (pause and resume included); origin is unverified | Before hosting |
 | Runs live in one process; only the newest 100 are kept, with no TTL or quota | Before hosting |
 | A clock tick over 100 runs can stall the event loop (see performance.md) | Before hosting |
 | Public agent ID lets anyone spend credits | Before hosting (private agent, short-lived sessions, budget) |
-| Charts, graph and timeline UI not built yet | Milestone 2, steps 4 to 7 |
+| The real ElevenLabs path is only checked by hand; tests use a mock | Manual check (voice-setup.md) |
 | One scenario where rollback is always right, so diagnosis is untested | Second-scenario milestone |
 | Logs reach the model as tool output; only the prompt says they are untrusted | Second-scenario milestone (evals) |
+| Screenshot baselines exist for Windows only | CI milestone |
 | No CI | Final milestone |

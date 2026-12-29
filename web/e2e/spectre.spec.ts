@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Tools } from "../lib/voice";
-import { advance, button, evidence, incidentState, open, rate, start } from "./helpers";
+import { approve, advance, button, evidence, incidentState, open, rate, start } from "./helpers";
 
 const call = (page: Page, tool: keyof Tools) => page.evaluate(name => window.spectreTools![name](), tool);
 const inspect = async (page: Page) => JSON.parse(await call(page, "inspect_incident"));
@@ -16,8 +16,7 @@ test("README walkthrough", async ({ page, request }) => {
   await open(page, "Timeline");
   await expect(evidence(page).getByText("Request cancelled")).toBeVisible();
   await button(page, "Propose rollback").click();
-  await button(page, "Approve rollback").click();
-  await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering");
+  await approve(page);
   await expect(rate(page)).toContainText("47%");
   await advance(request, id, 80);
   await expect(rate(page)).toContainText("0%");
@@ -41,8 +40,7 @@ test("voice tools see the latest state and cannot approve", async ({ page, reque
   await call(page, "propose_rollback"); // repeating it, or "yes", changes nothing
   expect((await inspect(page)).phase).toBe("pending");
 
-  await button(page, "Approve rollback").click();
-  await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering");
+  await approve(page);
   expect(await inspect(page)).toMatchObject({ phase: "recovering", errors: 47 });
   await advance(request, id, 80);
   await expect(rate(page)).toContainText("0%");

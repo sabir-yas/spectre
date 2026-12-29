@@ -189,7 +189,7 @@ mark { background:var(--accent-dim); color:var(--accent) }
 
 @media (max-width:1350px) and (min-width:701px) {
   .app,.app.idle { grid-template-columns:48px minmax(0,1fr) 330px }
-  .crumb,.incident p,.metric svg,.approval .extra,.report p,.replicas em { display:none }
+  .crumb,.incident p,.metric svg,.approval .extra,.replicas em { display:none }
   .work > .evidence { height:208px }
   .work > .middle { min-height:300px }
   .node { padding:4px 10px } .node .stats { gap:8px } .replicas i { width:8px } .graph { padding:8px 10px } .edge { min-height:16px }
@@ -199,7 +199,8 @@ mark { background:var(--accent-dim); color:var(--accent) }
 
 @media (max-width:700px) {
   .app,.app.idle { display:flex; flex-direction:column }
-  .rail-nav,.crumb,.conn span,.clock .word,.incident .btn .word,.legend,.approval .extra,.report p { display:none }
+  .rail-nav,.crumb,.conn span,.clock .word,.incident .btn .word,.legend,.approval .extra { display:none }
+  .report p { max-width:none }
   .top { flex:none; height:48px; gap:8px; padding:0 12px }
   .clock { height:44px } .clock button { min-width:44px; justify-content:center }
   .tool summary { min-height:44px }

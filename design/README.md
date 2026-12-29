@@ -1,24 +1,29 @@
-# Milestone 2B visual direction (mockup only)
+# Milestone 2B visual direction (approved mockups)
 
-Open `design/index.html` in a browser. No server or network needed. Keys `1` `2` `3`, or the dashed
-switcher, change state. `?clean` hides the switcher. Nothing here is imported by the application.
+The application now implements this. These files stay as the reference; production screenshots are in
+`web/e2e/visual.spec.ts-snapshots/`.
+
+Open `design/index.html` in a browser. No server or network needed. Keys `1` to `6`, or the dashed
+switcher, change state. `?voice=idle|connecting|listening|thinking|speaking|error` overrides the voice
+stage. `?clean` hides the switcher. Nothing here is imported by the application.
 
 | State | Sim time | What it shows |
 | --- | --- | --- |
 | 1 · Critical | 09:05:00 | 47% errors, first question, tool call, explanation |
 | 2 · Investigating | 09:06:00 | Payments selected, diff open, rollback awaiting a click |
 | 3 · Recovering | 09:07:18 | 3 of 4 replicas restored, 12% errors, progress answer |
+| 4 · Recovered | 09:08:38 | Before and after, summary, run again |
+| 5 · Disconnected | 09:07:18 | Stale data, reconnecting, remediation disabled |
+| 6 · No voice | 09:05:00 | Voice unavailable, demo and manual mode |
 
 Screenshots are in `screenshots/` at 1440×900, 1280×800 and 390×844.
 Rebuild with `uv run --no-project python design/generate.py`, then `node design/shoot.mjs`.
 
-## Real and illustrative
-Metrics, logs, timestamps, versions, timeline events and tool payload values come from the simulation
-engine. These are illustrative and do not exist in the app yet:
-- the conversation wording and the waveform (not driven by audio);
-- `voice` / `click` labels on the timeline (needs the event-model change in docs/followups.md);
-- `SEV-1` and `INC-0001`;
-- the diff note and "suspected cause" label.
+## Where production differs
+- No `INC-0001`, `SEV-1` or incident age: nothing in the simulation backs them.
+- Transcripts, tool results and waveform are real; the mockup's wording is illustrative.
+- The disconnected state is desaturated, not faded, to keep contrast.
+- On mobile the dock is a flex row below the content, not a fixed overlay.
 
 ## Tokens
 | Role | Value |
@@ -68,10 +73,6 @@ MobileDock: latest reply, ApprovalCard, VoiceControls
 - **Mobile** has Overview, Evidence and Voice views. Approval and voice controls stay docked.
 - **Motion** is limited to the waveform and state changes, and respects reduced-motion.
 
-## For review
-- `p95` stays at 595 ms until the last replica is restored. That is how the engine behaves; the
-  progress answer explains it.
+## Notes
+- `p95` stays at 595 ms until the last replica is restored. That is how the engine behaves.
 - At 1280×800 the sparklines, breadcrumb and incident detail are dropped to keep charts legible.
-- Not designed yet: healthy and fully recovered states, voice disconnected or failed, lost
-  connection, paused, and empty logs. These need designs before or during implementation.
-- Tool calls in the transcript carry no durations, to avoid inventing latency figures.
