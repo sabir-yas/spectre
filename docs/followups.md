@@ -10,3 +10,7 @@
 | Generate Linux screenshot baselines | Current ones are Windows only | With CI |
 | Record live evaluation cases with the `m3-1` prompt and review them | No live result exists yet | Before quoting any reliability figure |
 | Keep `SPECTRE_EVAL` off anywhere shared, or add authentication | The endpoints expose transcripts and ground truth | Before public hosting |
+| Choose a license; decide whether `CLAUDE.md` stays in the repository | Both are the owner's call | Before making the repository public |
+| `api/eval/fixtures.py` quotes a few lines from a real voice session | They become public with the repository | Before making the repository public |
+| CI has only been run locally from a fresh clone, on Windows | The Linux run is unproven until the first push | First push |
+| Add a README screenshot after the design refinement | The interface is about to change | After Milestone 4.5 |
