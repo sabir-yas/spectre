@@ -10,7 +10,7 @@ from api.sim.run import MAX_TICKS, RETAINED_EVENTS
 from api.store import MAX_RUNS, Store, UnknownRun
 
 client = TestClient(main.app)
-ORIGIN = {"origin": main.ORIGIN}
+ORIGIN = {"origin": main.ORIGINS[0]}
 
 
 def new_run():
@@ -130,3 +130,11 @@ def test_runs_are_bounded():
 def test_advance_endpoint_is_off_by_default():
     key, _ = new_run()
     assert client.post(f"/runs/{key}/advance").status_code == 404
+
+
+@pytest.mark.parametrize("origin", ["http://localhost:3000", "http://spectre.localhost:3000"])
+def test_both_local_dev_origins_are_allowed(origin):
+    key, _ = new_run()
+    with client.websocket_connect(f"/runs/{key}/stream", headers={"origin": origin}) as socket:
+        assert socket.receive_json()["kind"] == "snapshot"
+    assert client.get(f"/runs/{key}", headers={"origin": origin}).headers["access-control-allow-origin"] == origin

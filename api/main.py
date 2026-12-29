@@ -16,7 +16,8 @@ from .sim.engine import Refused
 from .sim.model import Run
 from .store import Store, UnknownRun
 
-ORIGIN = os.getenv("SPECTRE_ORIGIN", "http://localhost:3000")
+# Comma separated. spectre.localhost is there because the ElevenLabs allowlist rejects bare localhost.
+ORIGINS = os.getenv("SPECTRE_ORIGIN", "http://localhost:3000,http://spectre.localhost:3000").split(",")
 SPEED = float(os.getenv("SPECTRE_SPEED", "5"))
 MANUAL_CLOCK = os.getenv("SPECTRE_MANUAL_CLOCK") == "1"  # tests only
 POLL_S = 0.02
@@ -37,7 +38,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Spectre sandbox", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=[ORIGIN],
+app.add_middleware(CORSMiddleware, allow_origins=ORIGINS,
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
 
@@ -111,7 +112,7 @@ if MANUAL_CLOCK:
 @app.websocket("/runs/{key}/stream")
 async def stream(socket: WebSocket, key: str, after: int = -1):
     """Read-only. Commands go over HTTP. Closes 4404 if the run does not exist."""
-    if socket.headers.get("origin") != ORIGIN:  # CORS does not cover WebSockets
+    if socket.headers.get("origin") not in ORIGINS:  # CORS does not cover WebSockets
         await socket.close(1008)
         return
     await socket.accept()

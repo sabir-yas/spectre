@@ -19,7 +19,7 @@ Terminal two, from root
 
     npm run dev --prefix web -- --hostname 127.0.0.1
 
-Visit http://localhost:3000 (use this exact origin for CORS).
+Visit http://localhost:3000, or http://spectre.localhost:3000 for live voice. The API accepts both origins.
 If something else holds port 8000 (Docker often does), add `--port 8001` to the uvicorn command and
 set `NEXT_PUBLIC_API_URL=http://localhost:8001` in web/.env.local.
 **No microphone, no account:** press **Watch the guided demo**. It investigates with the same tools a

@@ -13,7 +13,7 @@ import { useDemo } from "../lib/demo";
 import { useFeed } from "../lib/feed";
 import { useIncident } from "../lib/incident";
 import { useUi, type View } from "../lib/ui";
-import { createTools, useVoice } from "../lib/voice";
+import { createTools, statusUpdate, useVoice } from "../lib/voice";
 
 export default function Page() {
   return <ConversationProvider><Console /></ConversationProvider>;
@@ -39,6 +39,10 @@ function Console() {
   useEffect(() => {
     if (!busy && document.activeElement === document.body) work.current?.focus();
   }, [busy, run?.phase]);
+
+  useEffect(() => {
+    if (run) voice.tell(statusUpdate(run));
+  }, [run?.id, run?.phase, voice.status]);
 
   async function freshRun() {
     if (!(await incident.start())) return false;

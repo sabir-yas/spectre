@@ -86,6 +86,12 @@ Three small SVG charts, four nodes and one hook per concern were cheaper than ad
 the design. Geist is vendored from the Next.js distribution so builds need no network. The cost: we
 own chart interaction and accessibility, and there is no zoom or brushing.
 
+## 17. The app tells the live agent when the phase changes
+In live testing the agent twice said a rollback was still pending after it had been approved, because it
+answered from memory. A contextual update on each phase change tells it what happened. It starts no turn,
+carries no proposal ID and adds no tool, so approval stays out of the agent's reach. The prompt still asks
+it to inspect before describing status, since neither measure can force a model to.
+
 ## Known weaknesses, by priority
 | Weakness | Planned with |
 | --- | --- |

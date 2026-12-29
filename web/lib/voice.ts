@@ -83,6 +83,14 @@ export function createTools(host: ToolHost, origin: "voice" | "scripted") {
 }
 export type Tools = ReturnType<typeof createTools>;
 
+/*
+ * The agent only learns of a click if it is told, and would otherwise answer from memory.
+ * Sent as context: it starts no turn and grants nothing. Never include the proposal ID.
+ */
+export function statusUpdate(run: Run) {
+  return `Dashboard update: the incident phase is now "${run.phase}" (health ${run.health}). Latest event: ${run.events.at(-1)?.text ?? "none"}. Anything said earlier about status is out of date. Call inspect_incident before describing it.`;
+}
+
 export type VoiceStatus = "disconnected" | "connecting" | "connected" | "error";
 export type Voice = {
   available: boolean;
@@ -93,6 +101,8 @@ export type Voice = {
   error: string;
   toggle: () => void;
   stop: () => void;
+  /** Background context for a live session. Does nothing without one. */
+  tell: (text: string) => void;
   /** Real audio levels for the current direction, or null when there is no audio. */
   levels: () => Uint8Array | null;
 };
@@ -103,11 +113,56 @@ export const mocked = process.env.NEXT_PUBLIC_VOICE_MOCK === "1";
 const NO_AGENT = "No voice agent is configured.";
 const FAILED = "Voice session failed. Check the agent configuration and microphone access.";
 
+const HINTS = {
+  microphone: "Microphone unavailable. Allow microphone access for this site and check the input device.",
+  authentication: "Authentication failed. A public agent must have authentication turned off.",
+  allowlist: "This origin was rejected. Check the agent allowlist matches the address bar.",
+  quota: "ElevenLabs refused the session for quota or rate limits.",
+  agent: "Agent not found. Check NEXT_PUBLIC_AGENT_ID.",
+  network: "Could not reach ElevenLabs. Check the network, blockers and the agent allowlist.",
+  webrtc: "The WebRTC connection failed. Check VPN, firewall or blocked UDP.",
+  unknown: FAILED,
+};
+
+/** SDK messages can carry the agent ID, session tokens and signed URLs. */
+export function sanitize(text: string) {
+  return (agentId ? text.replaceAll(agentId, "[agent]") : text)
+    .replace(/\b(agent|conv)_[A-Za-z0-9]+/g, "[$1]")
+    .replace(/eyJ[\w-]+(\.[\w-]+)*/g, "[token]")
+    .replace(/\b(sk|xi)[-_][A-Za-z0-9_-]{8,}/g, "[key]")
+    .replace(/(\b(?:https?|wss?):\/\/[^\s?#]+)[?#]\S*/g, "$1?[redacted]")
+    .slice(0, 200);
+}
+
+/*
+ * Order matters: the specific causes come before the transport they arrive on.
+ * A guess from the wording, so the sanitized original is always shown with it.
+ */
+const CAUSES: [keyof typeof HINTS, RegExp][] = [
+  ["microphone", /NotAllowedError|NotFoundError|NotReadableError|OverconstrainedError|SecurityError|permission denied|device not found|getUserMedia|microphone/i],
+  ["authentication", /\b401\b|authenticat|unauthorized|signed url/i],
+  ["allowlist", /\b403\b|allow.?list|origin|not allowed|forbidden/i],
+  ["quota", /\b429\b|quota|rate.?limit|concurren|credits/i],
+  ["agent", /\b404\b|agent.*(not found|does not exist)/i],
+  ["network", /failed to fetch|networkerror|load failed|fetch conversation token/i],
+  ["webrtc", /livekit|webrtc|\bice\b|peer ?connection|signal|room|waiting for agent|ConnectionError/i],
+];
+
+export function diagnose(message: string, context?: unknown) {
+  const extra = (typeof context === "object" && context ? context : {}) as Record<string, unknown>;
+  const text = [extra.name, message, extra.errorType, extra.code, extra.closeCode, extra.closeReason]
+    .filter(part => part !== undefined && part !== "" && part !== "Error").join(" ");
+  const kind = CAUSES.find(([, pattern]) => pattern.test(text))?.[0] ?? "unknown";
+  const detail = sanitize(text);
+  return { kind, detail, message: detail ? `${HINTS[kind]} (${detail})` : HINTS[kind] };
+}
+
 export type MockControls = {
   say: (who: "agent" | "you", text: string) => void;
   speaking: (on: boolean) => void;
   level: (value: number) => void;
   fail: () => void;
+  updates: () => string[];
 };
 declare global { interface Window { spectreTools?: Tools; spectreVoice?: MockControls } }
 
@@ -125,11 +180,28 @@ function useElevenLabs(tools: Tools, heard: Heard): Voice {
       heard(source === "user" ? "you" : "agent", message);
     },
     onModeChange: ({ mode }) => { if (mode === "speaking") setAwaiting(false); },
-    onError: () => setError(FAILED),
-    onDisconnect: details => { setAwaiting(false); if (details.reason === "error") setError(FAILED); },
+    onError: (message, context) => {
+      // A failed or unknown tool call is reported here too, but the session carries on.
+      if (context && typeof context === "object" && "clientToolName" in context) {
+        console.warn("[spectre voice] tool error", sanitize(message));
+        return;
+      }
+      report(message, context);
+    },
+    onDisconnect: details => {
+      setAwaiting(false);
+      if (details.reason === "error") report(details.message, details);
+    },
   });
-  const status = conversation.status;
-  const stop = () => { if (status === "connected" || status === "connecting") conversation.endSession(); };
+  // Only the sanitized form is logged or shown. The first report is closest to the cause.
+  function report(message: string, context?: unknown) {
+    const found = diagnose(message, context);
+    console.warn("[spectre voice]", found.kind, found.detail);
+    setError(current => current || found.message);
+  }
+  // The SDK also flags "error" for tool failures, which are not fatal.
+  const status = conversation.status === "error" && !error ? "connected" : conversation.status;
+  const stop = () => conversation.endSession();
   return {
     available: Boolean(agentId),
     status: error ? "error" : status,
@@ -137,12 +209,18 @@ function useElevenLabs(tools: Tools, heard: Heard): Voice {
     awaiting,
     error: agentId ? error : NO_AGENT,
     stop,
+    tell: text => {
+      if (status !== "connected") return;
+      try { conversation.sendContextualUpdate(text); }
+      catch { console.warn("[spectre voice] status update not sent"); }
+    },
     toggle: () => {
       if (!agentId) return;
       if (status === "connected" || status === "connecting") return stop();
+      stop(); // a failed session can linger and would make startSession a no-op
       setError("");
       try { conversation.startSession({ agentId, connectionType: "webrtc" }); }
-      catch { setError(FAILED); }
+      catch (thrown) { report(thrown instanceof Error ? thrown.message : String(thrown), thrown); }
     },
     levels: () => {
       if (status !== "connected") return null;
@@ -158,6 +236,7 @@ function useMockVoice(tools: Tools, heard: Heard): Voice {
   const [speaking, setSpeaking] = useState(false);
   const [awaiting, setAwaiting] = useState(false);
   const level = useRef(0);
+  const updates = useRef<string[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stop = () => {
     clearTimeout(timer.current);
@@ -171,8 +250,10 @@ function useMockVoice(tools: Tools, heard: Heard): Voice {
     status, speaking, awaiting,
     error: status === "error" ? FAILED : "",
     stop,
+    tell: text => { if (status === "connected") updates.current.push(text); },
     toggle: () => {
       if (status === "connected" || status === "connecting") return stop();
+      updates.current = [];
       setStatus("connecting");
       timer.current = setTimeout(() => {
         window.spectreTools = tools;
@@ -181,6 +262,7 @@ function useMockVoice(tools: Tools, heard: Heard): Voice {
           speaking: on => { setSpeaking(on); if (on) setAwaiting(false); },
           level: value => { level.current = value; },
           fail: () => { stop(); setStatus("error"); },
+          updates: () => updates.current,
         };
         setStatus("connected");
       }, 250);

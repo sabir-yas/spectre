@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { MockControls, Tools } from "../lib/voice";
-import { button, connection, evidence, start } from "./helpers";
+import { advance, approve, button, connection, evidence, start } from "./helpers";
 
 const stage = (page: Page) => page.getByTestId("stage");
 const voice = <K extends keyof MockControls>(page: Page, method: K, ...args: Parameters<MockControls[K]>) =>
@@ -75,6 +75,20 @@ test("only real transcripts and tool calls appear, and tools drive the dashboard
   await call(page, "propose_rollback");
   await expect(page.getByRole("region", { name: "Approval required" })).toHaveClass(/agent-focus/);
   await expect(page.locator(".talk .chip")).toHaveCount(0); // nothing here is scripted
+});
+
+test("the agent is told when a person approves and when recovery completes", async ({ page, request }) => {
+  const id = await connect(page);
+  const latest = () => page.evaluate(() => window.spectreVoice!.updates().at(-1));
+  await call(page, "propose_rollback");
+  await expect.poll(latest).toContain('phase is now "pending"');
+  const proposal: string = (await (await request.get(`http://127.0.0.1:8100/runs/${id}`)).json()).proposal_id;
+  await approve(page);
+  await expect.poll(latest).toContain('phase is now "recovering"');
+  await advance(request, id, 300);
+  await expect.poll(latest).toContain('phase is now "recovered"');
+  expect(proposal).toBeTruthy();
+  expect(await page.evaluate(() => window.spectreVoice!.updates().join())).not.toContain(proposal);
 });
 
 test("a disconnected dashboard refuses a voice proposal", async ({ page }) => {
