@@ -28,7 +28,7 @@ test("voice tools see the latest state and cannot approve", async ({ page, reque
   await button(page, "Start voice session").click(); // tools are captured here, as the SDK does
   await expect(page.getByTestId("stage")).toHaveAttribute("data-state", "listening");
   expect(await page.evaluate(() => Object.keys(window.spectreTools!).sort()))
-    .toEqual(["inspect_incident", "propose_rollback", "show_diff", "show_logs"]);
+    .toEqual(["inspect_incident", "propose_rate_limit", "propose_rollback", "record_diagnosis", "show_diff", "show_logs"]);
 
   expect(await call(page, "show_diff")).toContain("DB_POOL_SIZE");
   await expect(evidence(page)).toContainText("DB_POOL_SIZE");

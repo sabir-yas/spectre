@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useConversation } from "@elevenlabs/react";
-import type { Origin, Run } from "./api";
+import type { Action, Origin, Run } from "./api";
 import { simTime } from "./time";
 import { SERVICES, type Filter, type Service, type Tab, type Target } from "./ui";
 
@@ -9,14 +9,16 @@ export type ToolHost = {
   ref: { readonly current: Run | undefined };
   refresh: () => Promise<Run | undefined>;
   live: () => boolean;
-  propose: (origin: Origin) => Promise<boolean>;
+  propose: (origin: Origin, action: Action) => Promise<boolean>;
   show: (tab: Tab) => void;
   setFilter: (filter: Filter) => void;
   highlight: (target: Target) => void;
   begin: (name: string, scripted: boolean) => (summary: string, detail: string, failed?: boolean) => void;
 };
 
-type Params = { service?: unknown; query?: unknown };
+type Params = { service?: unknown; query?: unknown; cause?: unknown };
+/** What record_diagnosis accepts. Includes wrong answers on purpose, so it gives nothing away. */
+export const DIAGNOSES = ["deploy_regression", "traffic_surge", "database_fault", "unknown"];
 type Outcome = { result: string; summary: string; failed?: boolean };
 
 export function logLines(run: Run, count: number, service?: Service, query = "") {
@@ -31,10 +33,14 @@ const fail = (error: string, summary = "failed"): Outcome => ({ result: JSON.str
 export function createTools(host: ToolHost, origin: "voice" | "scripted") {
   // A summary, not the whole run: no metric history, and never the proposal ID (the approval handle).
   const describe = (run: Run, service?: Service) => {
-    const { id, phase, health, errors, version, paused, events } = run;
-    const services = run.history.at(-1)?.services;
+    // Never `incident`: which scenario is running is the answer the agent has to find.
+    const { id, phase, health, errors, version, paused, events, action, baseline } = run;
+    const now = run.history.at(-1), services = now?.services;
     return JSON.stringify({
-      id, phase, health, errors, version, paused, events: events.map(e => `${simTime(e.tick)} ${e.text} (${e.origin})`),
+      id, phase, health, errors, version, paused, action, events: events.map(e => `${simTime(e.tick)} ${e.text} (${e.origin})`),
+      traffic: { gateway_rps: services?.["api-gateway"]?.rps, baseline_gateway_rps: baseline.gateway_rps,
+        rejected_pct: now?.rejected_pct },
+      database_load: { pct: now?.db_load_pct, baseline_pct: baseline.db_load_pct },
       time: simTime(run.tick), services: service && services ? { [service]: services[service] } : services,
       recent_logs: logLines(run, 10, service),
     });
@@ -47,6 +53,13 @@ export function createTools(host: ToolHost, origin: "voice" | "scripted") {
     finish(outcome.summary, outcome.result, outcome.failed);
     return outcome.result;
   };
+
+  async function propose(action: Action): Promise<Outcome> {
+    if (!host.live()) return fail("Disconnected from the sandbox. Nothing was proposed.", "refused");
+    if (!(await host.propose(origin, action)) || !host.ref.current) return fail("Proposal not created. Inspect the incident.", "refused");
+    host.highlight("approval");
+    return { result: describe(host.ref.current), summary: "awaiting approval" };
+  }
 
   return {
     inspect_incident: tracked("inspect_incident", async params => {
@@ -73,11 +86,13 @@ export function createTools(host: ToolHost, origin: "voice" | "scripted") {
       host.highlight("diff");
       return { result: run.diff, summary: "opened diff" };
     }),
-    propose_rollback: tracked("propose_rollback", async () => {
-      if (!host.live()) return fail("Disconnected from the sandbox. Nothing was proposed.", "refused");
-      if (!(await host.propose(origin)) || !host.ref.current) return fail("Proposal not created. Inspect the incident.", "refused");
-      host.highlight("approval");
-      return { result: describe(host.ref.current), summary: "awaiting approval" };
+    propose_rollback: tracked("propose_rollback", () => propose("rollback")),
+    propose_rate_limit: tracked("propose_rate_limit", () => propose("rate_limit")),
+    // Optional instrumentation: it records the agent's conclusion and changes nothing.
+    record_diagnosis: tracked("record_diagnosis", params => {
+      const cause = DIAGNOSES.find(known => known === params.cause);
+      return cause ? { result: JSON.stringify({ recorded: cause }), summary: cause }
+        : fail(`cause must be one of ${DIAGNOSES.join(", ")}`, "refused");
     }),
   };
 }

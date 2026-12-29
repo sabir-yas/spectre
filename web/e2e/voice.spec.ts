@@ -91,6 +91,18 @@ test("the agent is told when a person approves and when recovery completes", asy
   expect(await page.evaluate(() => window.spectreVoice!.updates().join())).not.toContain(proposal);
 });
 
+test("new tools propose a rate limit and record a diagnosis, without naming the incident", async ({ page }) => {
+  await connect(page);
+  const seen = await call(page, "inspect_incident");
+  expect(seen).not.toMatch(/"incident"|surge|regression/i);
+  expect(JSON.parse(seen)).toMatchObject({ traffic: { rejected_pct: 0 }, database_load: { baseline_pct: expect.any(Number) } });
+  expect(JSON.parse(await call(page, "record_diagnosis", { cause: "traffic_surge" }))).toEqual({ recorded: "traffic_surge" });
+  expect(await call(page, "record_diagnosis", { cause: "approve" })).toContain("must be one of");
+  await call(page, "propose_rate_limit");
+  await expect(page.getByRole("region", { name: "Approval required" })).toContainText("Rate limit traffic");
+  expect(await page.evaluate(() => Object.keys(window.spectreTools!).filter(name => /approve|cancel|execute/.test(name)))).toEqual([]);
+});
+
 test("a disconnected dashboard refuses a voice proposal", async ({ page }) => {
   let blocked = false;
   let drop!: () => Promise<void>;
