@@ -3,7 +3,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, Field
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 HISTORY_LIMIT = 300  # metric samples kept in a snapshot
 LOG_LIMIT = 200
 
@@ -11,8 +11,10 @@ ServiceName = Literal["api-gateway", "checkout", "payments", "database"]
 Source = Literal["api-gateway", "checkout", "payments", "database", "operator", "simulator"]
 # Who asked. Claimed by the client, so it is a record, not proof; see docs/decisions.md.
 Origin = Literal["system", "manual", "voice", "scripted"]
-Phase = Literal["degraded", "pending", "recovering", "recovered"]
-Health = Literal["healthy", "degraded", "critical", "recovering", "recovered"]
+Phase = Literal["degraded", "pending", "recovering", "recovered", "mitigated"]
+Health = Literal["healthy", "degraded", "critical", "recovering", "recovered", "mitigated"]
+Action = Literal["rollback", "rate_limit"]
+Incident = Literal[1, 2]
 
 
 class ServiceMetrics(BaseModel):
@@ -28,6 +30,8 @@ class Sample(BaseModel):
     pool_in_use: float
     pool_waiting: float
     services: dict[ServiceName, ServiceMetrics]
+    rejected_pct: float = 0  # turned away by a rate limit; never counted as failures or successes
+    db_load_pct: float = 0  # queries offered against what the database can serve
 
 
 class LogLine(BaseModel):
@@ -39,7 +43,7 @@ class LogLine(BaseModel):
 
 class TimelineEntry(BaseModel):
     tick: int
-    kind: Literal["deploy", "alert", "request", "approve", "cancel", "recovered"]
+    kind: Literal["deploy", "alert", "request", "approve", "cancel", "recovered", "mitigated", "failed"]
     origin: Origin
     text: str
 
@@ -56,6 +60,13 @@ class Report(BaseModel):
     worst: Reading
     failed_requests: int
     recovered_tick: int
+    rejected_requests: int = 0
+
+
+class Baseline(BaseModel):
+    """Normal traffic, kept because metric history rolls off."""
+    gateway_rps: float
+    db_load_pct: float
 
 
 class RunFields(BaseModel):
@@ -67,6 +78,7 @@ class RunFields(BaseModel):
     version: str
     paused: bool
     report: Report | None = None
+    action: Action | None = None  # proposed or under way
 
 
 class Run(RunFields):
@@ -79,10 +91,12 @@ class Run(RunFields):
     logs: list[LogLine]
     diff: str
     history: list[Sample]
+    incident: Incident = 1
+    baseline: Baseline
 
 
 class Envelope(BaseModel):
-    v: Literal[1] = SCHEMA_VERSION
+    v: Literal[2] = SCHEMA_VERSION
     run_id: str
     seq: int
     tick: int

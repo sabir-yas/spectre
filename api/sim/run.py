@@ -6,11 +6,11 @@ from pydantic import TypeAdapter
 
 from . import engine
 from .fold import apply
-from .model import Event, Origin, Run
+from .model import Event, Incident, Origin, Run
 
 RETAINED_EVENTS = 1000
 MAX_TICKS = 3600  # two simulated hours; the store then pauses the run
-DIFF = "DB_POOL_SIZE   40 → 4"
+DIFFS: dict[Incident, str] = {1: "DB_POOL_SIZE   40 → 4", 2: "LOG_FORMAT   text → json"}
 _event = TypeAdapter(Event)
 
 
@@ -27,15 +27,17 @@ class Simulation:
     run_id: str
     seed: int
     speed: float
+    incident: Incident = 1
     sim: engine.Sim = field(init=False)
     state: Run = field(init=False)
     log: deque[Event] = field(default_factory=lambda: deque(maxlen=RETAINED_EVENTS))
     commands: list[Command] = field(default_factory=list)
 
     def __post_init__(self):
-        self.sim = engine.Sim(seed=self.seed)
+        self.sim = engine.Sim(seed=self.seed, incident=self.incident)
         self.state = Run(**dict(self.sim.fields), id=self.run_id, seq=0, tick=0, errors=0,
-                         speed=self.speed, events=[], logs=[], diff=DIFF, history=[])
+                         speed=self.speed, events=[], logs=[], diff=DIFFS[self.incident], history=[],
+                         incident=self.incident, baseline=engine.BASELINE)
 
     def _record(self, outputs: list[engine.Output], origin: Origin = "system") -> list[Event]:
         events = []
@@ -71,9 +73,10 @@ class Simulation:
         return [e for e in self.log if e.seq > after]
 
 
-def replay(run_id: str, seed: int, speed: float, commands: list[Command], until: int) -> Simulation:
+def replay(run_id: str, seed: int, speed: float, commands: list[Command], until: int,
+           incident: Incident = 1) -> Simulation:
     """Rebuild a run from scratch. Has no side effects outside the returned object."""
-    simulation = Simulation(run_id, seed, speed)
+    simulation = Simulation(run_id, seed, speed, incident)
     for item in commands:
         simulation.advance(item.tick - simulation.sim.tick)
         simulation.command(item.name, item.proposal_id, item.origin)

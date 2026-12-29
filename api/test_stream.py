@@ -37,7 +37,7 @@ def test_snapshot_then_live_events_in_order():
         second = socket.receive_json()
     seen = sequences(first) + sequences(second)
     assert seen == list(range(seq + 1, seq + 1 + len(seen)))
-    assert {e["v"] for e in first["events"]} == {1}
+    assert {e["v"] for e in first["events"]} == {2}
     assert {e["run_id"] for e in first["events"]} == {key}
 
 
