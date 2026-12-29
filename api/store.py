@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from .messages import EventsMessage, SnapshotMessage
 from .sim import engine
-from .sim.model import Origin, Run
+from .sim.model import Incident, Origin, Run
 from .sim.run import MAX_TICKS, Simulation
 
 MAX_RUNS = 100  # ponytail: oldest run is evicted; per-user quotas and a TTL before hosting
@@ -32,8 +32,8 @@ class Store:
         # Shallow is enough: apply() replaces lists and never mutates them.
         return simulation.state.model_copy()
 
-    def create(self) -> Run:
-        simulation = Simulation(uuid4().hex, self.seed, self.speed)
+    def create(self, incident: Incident = 1) -> Run:
+        simulation = Simulation(uuid4().hex, self.seed, self.speed, incident)
         simulation.advance(engine.HISTORY_TICKS)
         with self._lock:
             self._runs[simulation.run_id] = simulation
@@ -49,7 +49,7 @@ class Store:
                 origin: Origin = "manual") -> Run:
         with self._lock:
             simulation = self._get(key)
-            if name == "propose":
+            if name in engine.PROPOSALS:
                 proposal_id = uuid4().hex  # unguessable, unlike anything derived from the seed
             simulation.command(name, proposal_id, origin)
             return self._copy(simulation)

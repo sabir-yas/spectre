@@ -241,3 +241,14 @@ mark { background:var(--accent-dim); color:var(--accent) }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none !important; transition:none !important }
 }
+.picker { min-height:32px; padding:0 8px; background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:var(--r-m); font:inherit }
+.hero .picker { min-height:40px }
+.badge.mitigated { --tone:var(--warning) }
+.report.mitigated h2 { color:var(--warning) }
+.approval .failed { color:var(--warning); font-size:12px; margin-bottom:8px }
+.approval .actions .btn { flex:1 }
+.incident .picker { margin-left:auto } .incident .picker + .btn { margin-left:0 }
+@media (max-width:700px) {
+  .incident { gap:6px } .incident h1 { font-size:14px; min-width:0; overflow:hidden; text-overflow:ellipsis }
+  .incident .picker { padding:0 2px; font-size:12px; flex:none } .incident .btn { padding:0 8px }
+}

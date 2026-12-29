@@ -18,10 +18,12 @@ export function Graph({ run, ui }: { run: Run; ui: Ui }) {
     const selected = ui.filter.service === name;
     return <button className={`node ${state} ${ui.focus === name ? "agent-focus" : ""}`} data-testid={`node-${name}`}
       aria-pressed={selected} onClick={() => ui.setFilter(f => ({ ...f, service: selected ? "" : name }))}>
-      <b>{name}{name === "payments" && bad > 0 && <span className="root">suspected root cause</span>}</b>
+      <b>{name}</b>
       <span className="state"><Icon name={statusIcon(state)} />{state}</span>
       <span className="stats">
         <span><em>err</em> {m.error_pct}%</span><span><em>p95</em> {Math.round(m.p95_ms)}ms</span><span><em>rps</em> {Math.round(m.rps)}</span>
+        {name === "database" && <span><em>load</em> {Math.round(sample.db_load_pct!)}%</span>}
+        {name === "api-gateway" && sample.rejected_pct! > 0 && <span><em>429</em> {sample.rejected_pct}%</span>}
         {name === "payments" && <span className="replicas" role="img" aria-label={`${REPLICAS - bad} of ${REPLICAS} replicas healthy`}>
           {Array.from({ length: REPLICAS }, (_, i) => <i key={i} className={i < bad ? "bad" : ""} />)}<em>{REPLICAS - bad}/{REPLICAS} ok</em>
         </span>}

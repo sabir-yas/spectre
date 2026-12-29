@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type Command, type Decision, type Origin, type Run } from "./api";
+import { api, ApiError, type Action, type Command, type Decision, type Incident, type Origin, type Run } from "./api";
 import { acceptSnapshot, reduce } from "./reducer";
 import { openStream, type Connection } from "./stream";
 
@@ -82,25 +82,25 @@ export function useIncident() {
     }
   }
 
-  const command = (label: string, name: Command, origin?: Origin) => mutate(label, async () => {
-    if (ref.current) accept(await api.command(ref.current.id, name, origin));
+  const command = (label: string, name: Command, origin?: Origin, action?: Action) => mutate(label, async () => {
+    if (ref.current) accept(await api.command(ref.current.id, name, origin, action));
   });
 
   return {
     ref, run, error, setError, pending, refresh, connection, attempt,
     live: () => !stale.current,
-    start: () => mutate("Starting simulation", async () => {
-      put(await api.create());
+    start: (incident: Incident = ref.current?.incident ?? 1) => mutate("Starting simulation", async () => {
+      put(await api.create(incident));
       stale.current = false;
       setLink({ connection: "connecting", attempt: 0 });
     }),
-    propose: (origin: Origin = "manual") =>
-      stale.current ? Promise.resolve(false) : command("Requesting rollback", "propose", origin),
+    propose: (origin: Origin = "manual", action: Action = "rollback") => stale.current ? Promise.resolve(false)
+      : command(action === "rollback" ? "Requesting rollback" : "Requesting rate limit", "propose", origin, action),
     togglePause: () => ref.current?.paused
       ? command("Resuming simulation", "resume") : command("Pausing simulation", "pause"),
     // proposalId comes from the render the user clicked, never from the latest state.
     decide: (decision: Decision, proposalId: string) => stale.current ? Promise.resolve(false) :
-      mutate(decision === "approve" ? "Approving rollback" : "Cancelling request", async () => {
+      mutate(decision === "approve" ? "Approving" : "Cancelling request", async () => {
         if (ref.current) accept(await api.decide(ref.current.id, decision, proposalId));
       }),
   };

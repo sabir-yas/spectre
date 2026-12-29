@@ -40,7 +40,8 @@ export function useDemo(tools: Tools, host: Host, feed: Feed) {
     };
 
     const phase = host.ref.current?.phase;
-    if (phase !== "degraded" && phase !== "pending" && !(await host.start())) throw STOPPED;
+    const usable = host.ref.current?.incident === 1 && (phase === "degraded" || phase === "pending");
+    if (!usable && !(await host.start())) throw STOPPED;
     check();
     runId = host.ref.current!.id;
     const run = () => host.ref.current!;

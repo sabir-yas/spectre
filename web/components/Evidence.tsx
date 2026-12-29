@@ -6,7 +6,8 @@ import { Icon, type IconName } from "./icons";
 const TABS: [Tab, string, IconName][] = [["logs", "Logs", "logs"], ["diff", "Deploy diff", "diff"], ["timeline", "Timeline", "clock"]];
 const SHOWN = 100;
 const KIND_ICON: Record<Run["events"][number]["kind"], IconName> =
-  { deploy: "diff", alert: "alert", request: "shield", approve: "check", cancel: "dot", recovered: "check" };
+  { deploy: "diff", alert: "alert", request: "shield", approve: "check", cancel: "dot", recovered: "check",
+    mitigated: "shield", failed: "alert" };
 
 export function matching(run: Run, filter: Ui["filter"]) {
   const query = filter.query.toLowerCase();
@@ -40,7 +41,7 @@ function Diff({ run }: { run: Run }) {
       {deploy && <span className="faint">{simTime(deploy.tick)}</span>}</div>
     <div className="line del"><span>1</span><span /><span>−</span><code>{setting}={before}</code></div>
     <div className="line add"><span /><span>1</span><span>+</span><code>{setting}={after}</code></div>
-    <p className="note">Split across 4 replicas, each drops from 10 connections to 1.</p>
+    {setting === "DB_POOL_SIZE" && <p className="note">Split across 4 replicas, each drops from 10 connections to 1.</p>}
   </>;
 }
 

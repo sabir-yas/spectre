@@ -18,7 +18,6 @@ test("the chart cursor reads real samples, by keyboard too", async ({ page }) =>
 test("the graph shows failure spreading upward and recovery replica by replica", async ({ page, request }) => {
   const id = await start(page);
   const payments = page.getByTestId("node-payments"), database = page.getByTestId("node-database");
-  await expect(payments).toContainText("suspected root cause");
   await expect(payments).toContainText("0/4 ok");
   await expect(database).toContainText("healthy"); // the database is not the problem
   await expect(page.getByText(/↑ 503/)).toHaveCount(2);
@@ -33,7 +32,6 @@ test("the graph shows failure spreading upward and recovery replica by replica",
   }
   expect(seen.every(text => text.includes("healthy"))).toBe(true);
   await advance(request, id, 20);
-  await expect(payments).not.toContainText("suspected root cause");
 });
 
 test("selecting a service filters the logs to it", async ({ page }) => {

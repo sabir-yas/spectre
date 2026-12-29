@@ -142,14 +142,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** Actor */
-        Actor: {
-            /**
-             * Origin
-             * @default manual
-             * @enum {string}
-             */
-            origin: "manual" | "voice" | "scripted";
+        /**
+         * Baseline
+         * @description Normal traffic, kept because metric history rolls off.
+         */
+        Baseline: {
+            /** Gateway Rps */
+            gateway_rps: number;
+            /** Db Load Pct */
+            db_load_pct: number;
         };
         /** Decision */
         Decision: {
@@ -197,10 +198,10 @@ export interface components {
         LogEvent: {
             /**
              * V
-             * @default 1
+             * @default 2
              * @constant
              */
-            v: 1;
+            v: 2;
             /** Run Id */
             run_id: string;
             /** Seq */
@@ -246,10 +247,10 @@ export interface components {
         MetricsEvent: {
             /**
              * V
-             * @default 1
+             * @default 2
              * @constant
              */
-            v: 1;
+            v: 2;
             /** Run Id */
             run_id: string;
             /** Seq */
@@ -274,6 +275,30 @@ export interface components {
             type: "metrics.sampled";
             payload: components["schemas"]["Sample"];
         };
+        /** NewRun */
+        NewRun: {
+            /**
+             * Incident
+             * @default 1
+             * @enum {integer}
+             */
+            incident: 1 | 2;
+        };
+        /** Proposal */
+        Proposal: {
+            /**
+             * Origin
+             * @default manual
+             * @enum {string}
+             */
+            origin: "manual" | "voice" | "scripted";
+            /**
+             * Action
+             * @default rollback
+             * @enum {string}
+             */
+            action: "rollback" | "rate_limit";
+        };
         /** Reading */
         Reading: {
             /** Error Pct */
@@ -294,6 +319,11 @@ export interface components {
             failed_requests: number;
             /** Recovered Tick */
             recovered_tick: number;
+            /**
+             * Rejected Requests
+             * @default 0
+             */
+            rejected_requests: number;
         };
         /** Run */
         Run: {
@@ -303,12 +333,12 @@ export interface components {
              * Phase
              * @enum {string}
              */
-            phase: "degraded" | "pending" | "recovering" | "recovered";
+            phase: "degraded" | "pending" | "recovering" | "recovered" | "mitigated";
             /**
              * Health
              * @enum {string}
              */
-            health: "healthy" | "degraded" | "critical" | "recovering" | "recovered";
+            health: "healthy" | "degraded" | "critical" | "recovering" | "recovered" | "mitigated";
             /** Proposal Id */
             proposal_id: string | null;
             /** Version */
@@ -316,6 +346,8 @@ export interface components {
             /** Paused */
             paused: boolean;
             report?: components["schemas"]["Report"] | null;
+            /** Action */
+            action?: ("rollback" | "rate_limit") | null;
             /** Id */
             id: string;
             /** Seq */
@@ -334,15 +366,22 @@ export interface components {
             diff: string;
             /** History */
             history: components["schemas"]["Sample"][];
+            /**
+             * Incident
+             * @default 1
+             * @enum {integer}
+             */
+            incident: 1 | 2;
+            baseline: components["schemas"]["Baseline"];
         };
         /** RunEvent */
         RunEvent: {
             /**
              * V
-             * @default 1
+             * @default 2
              * @constant
              */
-            v: 1;
+            v: 2;
             /** Run Id */
             run_id: string;
             /** Seq */
@@ -378,12 +417,12 @@ export interface components {
              * Phase
              * @enum {string}
              */
-            phase: "degraded" | "pending" | "recovering" | "recovered";
+            phase: "degraded" | "pending" | "recovering" | "recovered" | "mitigated";
             /**
              * Health
              * @enum {string}
              */
-            health: "healthy" | "degraded" | "critical" | "recovering" | "recovered";
+            health: "healthy" | "degraded" | "critical" | "recovering" | "recovered" | "mitigated";
             /** Proposal Id */
             proposal_id: string | null;
             /** Version */
@@ -391,6 +430,8 @@ export interface components {
             /** Paused */
             paused: boolean;
             report?: components["schemas"]["Report"] | null;
+            /** Action */
+            action?: ("rollback" | "rate_limit") | null;
         };
         /** Sample */
         Sample: {
@@ -406,6 +447,16 @@ export interface components {
             services: {
                 [key: string]: components["schemas"]["ServiceMetrics"];
             };
+            /**
+             * Rejected Pct
+             * @default 0
+             */
+            rejected_pct: number;
+            /**
+             * Db Load Pct
+             * @default 0
+             */
+            db_load_pct: number;
         };
         /** ServiceMetrics */
         ServiceMetrics: {
@@ -440,7 +491,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "deploy" | "alert" | "request" | "approve" | "cancel" | "recovered";
+            kind: "deploy" | "alert" | "request" | "approve" | "cancel" | "recovered" | "mitigated" | "failed";
             /**
              * Origin
              * @enum {string}
@@ -453,10 +504,10 @@ export interface components {
         TimelineEvent: {
             /**
              * V
-             * @default 1
+             * @default 2
              * @constant
              */
-            v: 1;
+            v: 2;
             /** Run Id */
             run_id: string;
             /** Seq */
@@ -510,7 +561,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NewRun"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {
@@ -519,6 +574,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -565,7 +629,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["Actor"] | null;
+                "application/json": components["schemas"]["Proposal"] | null;
             };
         };
         responses: {

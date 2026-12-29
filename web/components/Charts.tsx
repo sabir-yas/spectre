@@ -99,11 +99,13 @@ export function Charts({ history, tick, markers, cursor, onCursor }: {
   </div>;
 }
 
-/** Where a replica lost its pool, read from the samples. */
-export function poolMarkers(history: Sample[]): Marker[] {
-  return history.slice(1).filter((s, i) => s.pool_size < history[i].pool_size).map((s, i) =>
-    ({ tick: s.tick, color: "var(--warning)", label: i ? undefined : "▲ deploy v2.3.2" }));
+/** The deploy, plus every later step where a replica lost its pool. */
+export function deployMarkers(run: Run): Marker[] {
+  const deploy = run.events.find(e => e.kind === "deploy");
+  const steps = run.history.slice(1).filter((s, i) => s.pool_size < run.history[i].pool_size && s.tick !== deploy?.tick);
+  return [...(deploy ? [{ tick: deploy.tick, color: "var(--warning)", label: "▲ deploy v2.3.2" }] : []),
+    ...steps.map(s => ({ tick: s.tick, color: "var(--warning)" }))];
 }
 
 export const approvalMarkers = (run: Run): Marker[] => run.events.filter(e => e.kind === "approve")
-  .map(e => ({ tick: e.tick, color: "var(--healthy)", label: "▼ rollback" }));
+  .map(e => ({ tick: e.tick, color: "var(--healthy)", label: e.text.startsWith("Rate") ? "▼ rate limit" : "▼ rollback" }));

@@ -4,6 +4,8 @@ export type { Run };
 export type Command = "propose" | "pause" | "resume";
 export type Decision = "approve" | "cancel";
 export type Origin = "manual" | "voice" | "scripted";
+export type Action = NonNullable<Run["action"]>;
+export type Incident = NonNullable<Run["incident"]>;
 
 const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const TIMEOUT_MS = 8000;
@@ -22,10 +24,10 @@ async function request(path: string, method = "GET", body?: object): Promise<Run
 }
 
 export const api = {
-  create: () => request("/runs", "POST"),
+  create: (incident: Incident = 1) => request("/runs", "POST", { incident }),
   read: (id: string) => request(`/runs/${id}`),
-  command: (id: string, command: Command, origin?: Origin) =>
-    request(`/runs/${id}/${command}`, "POST", origin && { origin }),
+  command: (id: string, command: Command, origin?: Origin, action?: Action) =>
+    request(`/runs/${id}/${command}`, "POST", origin && { origin, action }),
   decide: (id: string, decision: Decision, proposal_id: string) =>
     request(`/runs/${id}/${decision}`, "POST", { proposal_id }),
   streamUrl: (id: string, after: number) => `${base.replace(/^http/, "ws")}/runs/${id}/stream?after=${after}`,

@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from .messages import HeartbeatMessage, StreamMessage
 from .runner import run_clock
 from .sim.engine import Refused
-from .sim.model import Run
+from .sim.model import Action, Incident, Run
 from .store import Store, UnknownRun
 
 # Comma separated. spectre.localhost is there because the ElevenLabs allowlist rejects bare localhost.
@@ -56,13 +56,21 @@ class Actor(BaseModel):
     origin: Literal["manual", "voice", "scripted"] = "manual"
 
 
+class Proposal(Actor):
+    action: Action = "rollback"
+
+
+class NewRun(BaseModel):
+    incident: Incident = 1
+
+
 class Decision(Actor):
     proposal_id: str
 
 
 @app.post("/runs", status_code=201)
-def create() -> Run:
-    return store.create()
+def create(new: NewRun | None = None) -> Run:
+    return store.create(new.incident if new else 1)
 
 
 @app.get("/runs/{key}")
@@ -71,8 +79,10 @@ def read(key: str) -> Run:
 
 
 @app.post("/runs/{key}/propose")
-def propose(key: str, actor: Actor | None = None) -> Run:
-    return store.command(key, "propose", origin=actor.origin if actor else "manual")
+def propose(key: str, proposal: Proposal | None = None) -> Run:
+    proposal = proposal or Proposal()
+    name = "propose" if proposal.action == "rollback" else "propose_limit"
+    return store.command(key, name, origin=proposal.origin)
 
 
 @app.post("/runs/{key}/approve")

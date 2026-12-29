@@ -2,7 +2,7 @@ import type { Run } from "../lib/api";
 import { simTime } from "../lib/time";
 import { Icon, statusIcon } from "./icons";
 
-const SEVERITY = { healthy: "Healthy", degraded: "Degraded", critical: "Critical", recovering: "Recovering", recovered: "Resolved" };
+const SEVERITY = { healthy: "Healthy", degraded: "Degraded", critical: "Critical", recovering: "Recovering", recovered: "Resolved", mitigated: "Mitigated" };
 export const latest = (run: Run) => run.history.at(-1)!;
 export const payments = (run: Run) => latest(run).services.payments!;
 
@@ -28,12 +28,16 @@ export function Stale({ run, attempt }: { run: Run; attempt: number }) {
 export function Summary({ run, onRestart, disabled }: { run: Run; onRestart: () => void; disabled: boolean }) {
   const { report } = run;
   if (!report) return null;
-  const now = latest(run);
+  const now = latest(run), mitigated = run.phase === "mitigated";
   const after = { error_pct: payments(run).error_pct, p95_ms: payments(run).p95_ms, pool_size: now.pool_size };
   const rows = [["Charge error rate", "error_pct", "%"], ["p95 · payments", "p95_ms", "ms"], ["DB pool size", "pool_size", ""]] as const;
-  return <section className="report" aria-label="Incident summary">
-    <div><h2><Icon name="check" />Recovered at {simTime(report.recovered_tick).slice(0, 5)}</h2>
-      <p>v2.3.2 cut the DB pool from 40 to 4 and {report.failed_requests.toLocaleString("en-US")} charges failed. Rolling back restored it.</p></div>
+  const count = (n: number) => n.toLocaleString("en-US");
+  return <section className={`report ${mitigated ? "mitigated" : ""}`} aria-label="Incident summary">
+    <div><h2><Icon name={mitigated ? "shield" : "check"} />{mitigated ? "Mitigated" : "Recovered"} at {simTime(report.recovered_tick).slice(0, 5)}</h2>
+      <p>{mitigated
+        ? `Charges no longer fail, but the rate limit is still rejecting ${now.rejected_pct}% of requests. ${count(report.failed_requests)} failed and ${count(report.rejected_requests!)} were rejected.`
+        : run.incident === 2 ? `${count(report.failed_requests)} charges failed before the system recovered.`
+        : `v2.3.2 cut the DB pool from 40 to 4 and ${count(report.failed_requests)} charges failed. Rolling back restored it.`}</p></div>
     <table>
       <thead><tr><th /><th>Before</th><th>Worst</th><th>Now</th></tr></thead>
       <tbody>{rows.map(([label, key, unit]) => <tr key={key}>
@@ -65,7 +69,9 @@ export function Metrics({ run }: { run: Run }) {
       series: history.map(s => s.pool_in_use / s.pool_size) },
     { label: "Pool queue", value: Math.round(now.pool_waiting), unit: "req", tone: tone(now.pool_waiting > 0),
       series: history.map(s => s.pool_waiting) },
-    { label: "Gateway requests", value: Math.round(now.services["api-gateway"]!.rps), unit: "rps", tone: "healthy",
+    { label: "Gateway requests", value: Math.round(now.services["api-gateway"]!.rps),
+      unit: now.rejected_pct! > 0 ? `rps · ${Math.round(now.rejected_pct!)}% rejected` : "rps",
+      tone: now.rejected_pct! > 0 ? "degraded" : "healthy",
       series: history.map(s => s.services["api-gateway"]!.rps) },
   ];
   return <section className="strip" aria-label="Live metrics">

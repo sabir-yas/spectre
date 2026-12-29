@@ -20,7 +20,8 @@ export const Icon = ({ name, className = "" }: { name: IconName; className?: str
   <svg className={`i ${className}`} viewBox="0 0 16 16" aria-hidden="true"><path d={paths[name]} /></svg>;
 
 export const statusIcon = (status: string): IconName =>
-  status === "healthy" || status === "recovered" ? "check" : status === "recovering" ? "recover" : "alert";
+  status === "healthy" || status === "recovered" ? "check" : status === "recovering" ? "recover"
+    : status === "mitigated" ? "shield" : "alert";
 
 export const Logo = () => <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
   <rect x=".5" y=".5" width="21" height="21" rx="5" stroke="#3F3F46" />
