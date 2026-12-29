@@ -30,7 +30,7 @@ test("event to paint", async ({ page }) => {
     };
   });
   await page.goto("/");
-  await button(page, /Start simulation/).click();
+  await button(page, "Investigate INC-1").click();
   await expect(rate(page)).toContainText("47%");
   await page.waitForTimeout(40_000);
   const paints = await page.evaluate(() => window.paints);
@@ -47,7 +47,7 @@ test("reconnect after connectivity returns", async ({ page }) => {
     socket.connectToServer();
   });
   await page.goto("/");
-  await button(page, /Start simulation/).click();
+  await button(page, "Investigate INC-1").click();
   const times: number[] = [];
   for (let i = 0; i < 20; i++) {
     await expect(connection(page)).toContainText("Live");

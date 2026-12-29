@@ -1,5 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { approve, advance, button, clock, connection, incidentState, open, rate, start } from "./helpers";
+import { approve, advance, button, clock, connection, incidentState, open, investigate, rate, start, timeline } from "./helpers";
 
 type Proxy = { urls: string[]; block: boolean; drop: number; copies: number; live?: WebSocketRoute };
 
@@ -100,7 +100,7 @@ test("a late REST response cannot rewind the dashboard", async ({ page, request 
 test("the server forgetting a run ends the stream with an explanation", async ({ page }) => {
   await page.routeWebSocket(/\/stream/, socket => void socket.close({ code: 4404 }));
   await page.goto("/");
-  await button(page, /Start simulation/).click();
+  await investigate(page).click();
   await expect(page.getByText("API restarted")).toBeVisible();
 });
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { approve, advance, button, evidence, open } from "./helpers";
+import { approve, advance, button, investigate, open, timeline } from "./helpers";
 
 const talk = (page: Page) => page.getByRole("list", { name: "Conversation", includeHidden: true });
 const stage = (page: Page) => page.getByTestId("stage");
@@ -38,8 +38,8 @@ test("the demo runs without a microphone, is labelled, and stops at approval", a
   await expect(talk(page)).toContainText("Recovered. Errors are at 0% and payments is back on v2.3.1.");
   await expect(stage(page)).toHaveAttribute("data-state", "scripted-done");
   await open(page, "Timeline");
-  await expect(evidence(page).getByRole("button", { name: /requested/ })).toContainText("scripted");
-  await expect(evidence(page).getByRole("button", { name: /approved/ })).toContainText("manual");
+  await expect(timeline(page).getByRole("button", { name: /requested/ })).toContainText("scripted");
+  await expect(timeline(page).getByRole("button", { name: /approved/ })).toContainText("manual");
   expect(approvals).toHaveLength(1);
 });
 
@@ -64,7 +64,7 @@ test("the demo can be stopped, and live voice takes over from it", async ({ page
 
 test("the demo still works when voice is unavailable", async ({ page }) => {
   await page.goto("/");
-  await button(page, /Start simulation/).click();
+  await investigate(page).click();
   await button(page, "Start voice session").click();
   await expect(stage(page)).toHaveAttribute("data-state", "listening");
   await page.evaluate(() => window.spectreVoice!.fail());

@@ -70,8 +70,8 @@ function Item({ item }: { item: FeedItem }) {
   </li>;
 }
 
-export function VoiceRail({ voice, demo, items, busy, onVoice, onDemo, children }: {
-  voice: Voice; demo: DemoStatus; items: FeedItem[]; busy: boolean;
+export function VoiceRail({ voice, demo, items, busy, home, onVoice, onDemo, children }: {
+  voice: Voice; demo: DemoStatus; items: FeedItem[]; busy: boolean; home: boolean;
   onVoice: () => void; onDemo: () => void; children?: React.ReactNode;
 }) {
   const scripted = demo !== "off";
@@ -87,28 +87,30 @@ export function VoiceRail({ voice, demo, items, busy, onVoice, onDemo, children 
   useEffect(() => { talk.current?.scrollTo({ top: talk.current.scrollHeight }); }, [items.length]);
 
   return <aside className="voice" aria-label="Voice assistant">
-    <div className="voicehead"><h2>Spectre voice</h2><span className="faint">ElevenLabs</span><span className="spacer" />
+    <div className="voicehead"><h2>Assistant</h2><span className="spacer" />
       <span className={`badge ${scripted ? "" : state === "error" ? "critical" : session ? "healthy" : ""}`} data-testid="voice-mode">
         {scripted ? "Scripted" : state === "error" ? "Unavailable" : session ? "Live voice" : "Offline"}</span>
     </div>
     <div className={`stage v-${tone}`} data-testid="stage" data-state={scripted ? `scripted-${demo}` : state}>
-      <div className="orb" aria-hidden="true"><Icon name={tone === "error" ? "alert" : scripted ? "play" : "mic"} /></div>
-      <div className="stagetext" aria-live="polite"><b>{title}</b><span>{!scripted && state === "error" && voice.error ? `${voice.error} ${detail}.` : detail}</span></div>
       <Waveform levels={voice.levels} active={voice.status === "connected"} />
-    </div>
-    <div className="voiceactions">
-      <button className="btn start" disabled={!voice.available || (busy && !session)} onClick={onVoice}>
-        <Icon name="mic" />{session ? "End voice session" : voice.status === "error" ? "Retry voice session" : "Start voice session"}
-      </button>
-      <button className="btn demo" onClick={onDemo}>
-        <Icon name={playing ? "stop" : "play"} />{playing ? "Stop demo" : demo === "done" ? "Replay demo" : "Play guided demo"}<small>scripted · no mic</small>
-      </button>
+      <div className="stagetext" aria-live="polite"><b>{title}</b><span>{!scripted && state === "error" && voice.error ? `${voice.error} ${detail}.` : detail}</span></div>
     </div>
     {last?.kind === "say" && <p className="said">{last.who === "agent" ? "Spectre: " : "You: "}{last.text}</p>}
     <ol className="talk" ref={talk} aria-label="Conversation" tabIndex={0}>
       {items.length ? items.map(item => <Item key={item.id} item={item} />)
-        : <li className="faint">Ask “What broke?”, “Show me the deployment change”, or “Roll it back”. The agent can propose a fix but cannot approve it.</li>}
+        : <li className="empty">Start a session and ask:
+          <ul><li>“What broke?”</li><li>“Show me the deployment change.”</li><li>“Roll it back.”</li></ul>
+          It can propose a fix. It cannot approve one.</li>}
     </ol>
     {children}
+    <div className="voiceactions">
+      <button className={`btn start ${session ? "on" : ""}`} disabled={!voice.available || (busy && !session)} onClick={onVoice}>
+        <Icon name={session ? "stop" : "mic"} />{session ? "End voice session" : voice.status === "error" ? "Retry voice session" : "Start voice session"}
+      </button>
+      {!home && <button className="btn demo" onClick={onDemo}>
+        <Icon name={playing ? "stop" : "play"} />{playing ? "Stop demo" : demo === "done" ? "Replay demo" : "Play guided demo"}<small>scripted · no mic</small>
+      </button>}
+      {!session && <p className="cost">Voice uses your microphone and ElevenLabs credits.</p>}
+    </div>
   </aside>;
 }

@@ -2,12 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ConversationProvider } from "@elevenlabs/react";
 import { approvalMarkers, Charts, deployMarkers } from "../components/Charts";
-import { Evidence } from "../components/Evidence";
+import { Evidence, Timeline } from "../components/Evidence";
 import { Graph } from "../components/Graph";
 import { Icon } from "../components/icons";
-import { IncidentHeader, Metrics, Stale, Summary } from "../components/Incident";
+import { Metrics, Stale, Summary } from "../components/Incident";
+import { Launch } from "../components/Launch";
 import { Approval } from "../components/Approval";
-import { Nav, Topbar } from "../components/Shell";
+import { Sidebar, Topbar } from "../components/Shell";
 import { RecordBar } from "../components/RecordBar";
 import { VoiceRail } from "../components/VoiceRail";
 import type { Incident } from "../lib/api";
@@ -54,7 +55,7 @@ function Console() {
 
   // The button just used may have been disabled or removed; don't strand keyboard users on <body>.
   useEffect(() => {
-    if (!busy && document.activeElement === document.body) work.current?.focus();
+    if (!busy && (run || error) && document.activeElement === document.body) work.current?.focus();
   }, [busy, run?.phase]);
 
   useEffect(() => {
@@ -64,11 +65,6 @@ function Console() {
   }, [run?.id, run?.phase, voice.status]);
 
   const [chosen, setChosen] = useState<Incident>(1);
-  const picker = (blocked: boolean, onChange: (next: Incident) => void) =>
-    <select className="picker" aria-label="Incident" value={run?.incident ?? chosen} disabled={blocked}
-      onChange={e => onChange(Number(e.target.value) as Incident)}>
-      <option value={1}>Incident 1</option><option value={2}>Incident 2</option>
-    </select>;
 
   async function freshRun(next: Incident = run?.incident ?? chosen) {
     if (!(await incident.start(next))) return false;
@@ -92,6 +88,7 @@ function Console() {
     if (playing) return demo.stop();
     voice.stop(); // scripted and live never run together
     feed.clear();
+    ui.setHome(false);
     demo.start();
   }
 
@@ -99,6 +96,7 @@ function Console() {
   async function toggleVoice() {
     if (!session && !incident.ref.current && !(await start())) return; // the agent needs an incident to talk about
     demo.stop();
+    if (!session) ui.setHome(false);
     voice.toggle();
   }
 
@@ -115,41 +113,34 @@ function Console() {
     : `payments ${run.phase}${run.phase === "recovering" ? "" : `, ${run.errors}% errors`}${
       run.phase === "pending" ? `. ${run.action === "rate_limit" ? "Rate limit" : "Rollback"} awaiting your approval` : ""}${run.paused ? ". Simulation paused" : ""}`;
   const restartBlocked = busy || session;
+  const home = !run || ui.home;
+  const demoLabel = playing ? "Stop demo" : demo.status === "done" ? "Replay the guided demo" : "Watch the guided demo";
 
-  return <div className={`app ${stale ? "stale" : ""}`} data-view={ui.view}>
-    <Topbar run={run} connection={connection} busy={busy} onPause={incident.togglePause} />
-    <Nav current={ui.view === "overview" ? "overview" : ui.tab}
-      onSelect={target => target === "overview" ? ui.setView("overview") : ui.show(target)} />
+  // Whatever the assistant just touched should be on screen.
+  useEffect(() => {
+    if (ui.focus) work.current?.querySelector(".agent-focus")?.scrollIntoView({ block: "nearest" });
+  }, [ui.focus]);
+
+  return <div className={`app ${stale ? "stale" : ""}`} data-view={home ? "launch" : ui.view}>
+    <Sidebar current={home ? "incidents" : "run"} run={run} onHome={() => ui.setHome(true)} onRun={() => ui.setHome(false)} />
+    <Topbar title={home ? "Incidents" : "Payment failures"} run={home ? undefined : run} connection={connection} busy={busy}
+      blocked={restartBlocked} onPause={incident.togglePause} onRestart={() => start()} />
     <main className="work" ref={work} tabIndex={-1} aria-label="Incident" aria-busy={busy}>
       <p role="status" className="sr-only">{announcement}</p>
       {error && <p role="alert" className="alert"><Icon name="alert" />{error}</p>}
       <RecordBar recorder={recorder} onStart={async next => { voice.stop(); return (await start(next)) === true; }} />
-      {!run ? <div className="hero">
-        <h1>Payment failures, live</h1>
-        <p>A synthetic incident in a local sandbox. Investigate it by voice or by hand; only you can approve the fix.</p>
-        <div className="actions">
-          {picker(busy, setChosen)}
-          <button className="btn primary" disabled={busy} onClick={() => start()}>Start simulation</button>
-          <button className="btn" disabled={busy} onClick={toggleDemo}>Watch the guided demo</button>
-          <a className="btn" href="/evals">Evaluations</a>
-        </div>
-      </div> : <>
-        <IncidentHeader run={run}>
-          {picker(restartBlocked, start)}
-          <button className="btn" disabled={restartBlocked} onClick={() => start()} aria-label="Restart simulation">
-            Restart<span className="word"> simulation</span></button>
-        </IncidentHeader>
-        <div className="mobiletabs" role="group" aria-label="View">
-          {VIEWS.map(view => <button key={view} aria-pressed={ui.view === view}
-            onClick={() => ui.setView(view)}>{view[0].toUpperCase() + view.slice(1)}</button>)}
-          <a href="/evals">Evals</a>
-        </div>
-        {stale && <Stale run={run} attempt={attempt} />}
-        <Summary run={run} disabled={restartBlocked} onRestart={() => start()} />
-        <Metrics run={run} />
-        <div className="middle">
-          <section className="panel chartpanel" aria-label="Telemetry">
-            <header><h2>Telemetry</h2><span className="faint mono">last 8 min</span>
+      {home || !run
+        ? <Launch busy={busy} blocked={restartBlocked} demo={demoLabel} onInvestigate={start} onDemo={toggleDemo} />
+        : <>
+          <div className="mobiletabs" role="group" aria-label="View">
+            {VIEWS.map(view => <button key={view} aria-pressed={ui.view === view}
+              onClick={() => ui.setView(view)}>{view[0].toUpperCase() + view.slice(1)}</button>)}
+          </div>
+          {stale && <Stale run={run} attempt={attempt} />}
+          <Summary run={run} disabled={restartBlocked} onRestart={() => start()} />
+          <Metrics run={run} />
+          <section className="panel telemetry" aria-label="Telemetry">
+            <header><h2>Telemetry</h2><span className="faint">last 8 min</span>
               <span className="legend">
                 <span><i style={{ ["--c" as string]: "var(--series-payments)" }} />payments</span>
                 <span><i style={{ ["--c" as string]: "var(--series-gateway)" }} />api-gateway</span>
@@ -157,15 +148,15 @@ function Console() {
             <Charts history={run.history} tick={run.tick} markers={[...deployMarkers(run), ...approvalMarkers(run)]}
               cursor={ui.cursor} onCursor={ui.setCursor} />
           </section>
-          <section className="panel graphpanel" aria-label="Dependencies">
-            <header><h2>Dependencies</h2><span className="legend">↓ requests · ↑ failures</span></header>
+          <section className="panel map" aria-label="Dependencies">
+            <header><h2>System map</h2><span className="legend">requests → · failures ←</span></header>
             <Graph run={run} ui={ui} />
           </section>
-        </div>
-        <Evidence run={run} ui={ui} />
-      </>}
+          <Timeline run={run} ui={ui} />
+          <Evidence run={run} ui={ui} />
+        </>}
     </main>
-    <VoiceRail voice={voice} demo={demo.status} items={feed.items} busy={busy} onVoice={toggleVoice} onDemo={toggleDemo}>
+    <VoiceRail voice={voice} demo={demo.status} items={feed.items} busy={busy} home={home} onVoice={toggleVoice} onDemo={toggleDemo}>
       {run && <Approval run={run} busy={busy} stale={stale} focused={ui.focus === "approval"} waiting={waiting} onPropose={action => incident.propose("manual", action)} onDecide={decide} />}
     </VoiceRail>
   </div>;

@@ -22,13 +22,13 @@ Terminal two, from root
 Visit http://localhost:3000, or http://spectre.localhost:3000 for live voice. The API accepts both origins.
 If something else holds port 8000 (Docker often does), add `--port 8001` to the uvicorn command and
 set `NEXT_PUBLIC_API_URL=http://localhost:8001` in web/.env.local.
-**No microphone, no account:** press **Watch the guided demo**. It investigates with the same tools a
+**No microphone, no account:** press **Watch the guided demo** on the Incidents screen. It investigates with the same tools a
 voice agent would use, stops for your approval, then follows the recovery. About 40 seconds.
 
-By hand: start a simulation, compare the deploy diff with the logs, propose a rollback, cancel it,
+By hand: choose **Investigate INC-1**, compare the deploy diff with the logs, propose a rollback, cancel it,
 then propose and approve. Over about 20 seconds the error rate falls from 47% to zero as replicas roll
-back. You can pause and resume, click a service in the graph to filter its logs, and click a timeline
-entry to move the chart cursor.
+back. You can pause and resume, click a service on the system map to filter its logs, and click a
+timeline entry to move the chart cursor. The sidebar collapses.
 
 ## Optional voice demo
 Create a disposable public ElevenLabs agent following docs/voice-setup.md (settings, the six client
@@ -56,7 +56,8 @@ CI runs the same suite on Linux without the screenshot specs (.github/workflows/
 figures are never a CI gate.
 
 ## Two incidents and agent evaluation
-Pick **Incident 1** (a bad deploy) or **Incident 2** (a traffic surge) before starting. They fail alike.
+**INC-1** is a bad deploy and **INC-2** a traffic surge. They fail alike, and the incident list does not say which
+is which. Its previews come from web/lib/previews.json (`python -m api.test_previews` rewrites it).
 The wrong fix runs if you approve it, and does not help. The guided demo plays incident 1.
 
 With `SPECTRE_EVAL=1` set on the API, http://localhost:3000/evals shows 15 evaluation cases, records live

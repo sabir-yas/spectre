@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Tools } from "../lib/voice";
-import { approve, advance, button, evidence, incidentState, open, rate, start } from "./helpers";
+import { approve, advance, button, evidence, incidentState, investigate, open, rate, start, timeline } from "./helpers";
 
 const call = (page: Page, tool: keyof Tools) => page.evaluate(name => window.spectreTools![name](), tool);
 const inspect = async (page: Page) => JSON.parse(await call(page, "inspect_incident"));
@@ -14,13 +14,13 @@ test("README walkthrough", async ({ page, request }) => {
   await button(page, "Propose rollback").click();
   await button(page, "Cancel").click();
   await open(page, "Timeline");
-  await expect(evidence(page).getByText("Request cancelled")).toBeVisible();
+  await expect(timeline(page).getByText("Request cancelled")).toBeVisible();
   await button(page, "Propose rollback").click();
   await approve(page);
   await expect(rate(page)).toContainText("47%");
   await advance(request, id, 80);
   await expect(rate(page)).toContainText("0%");
-  await expect(evidence(page).getByText("checks passed")).toBeVisible();
+  await expect(timeline(page).getByText("checks passed")).toBeVisible();
 });
 
 test("voice tools see the latest state and cannot approve", async ({ page, request }) => {
@@ -99,7 +99,7 @@ test("an API restart is explained and recoverable", async ({ page }) => {
   await button(page, "Propose rollback").click();
   await expect(page.getByText("API restarted")).toBeVisible();
   await page.unroute("**/runs/**");
-  await button(page, /Start simulation/).click();
+  await investigate(page).click(); // the dead run is gone, so the incident list is showing again
   await expect(rate(page)).toContainText("47%");
 });
 
@@ -122,13 +122,10 @@ test("keyboard only", async ({ page, request }) => {
     await page.keyboard.press("Enter");
   };
   const incident = page.getByRole("main", { name: "Incident" });
-  await press(/Start simulation/);
+  await press("Investigate INC-1");
   await expect(rate(page)).toContainText("47%");
-  if (await button(page, "Deploy diff").isVisible()) await press("Deploy diff"); // the section rail
-  else { // phone layout: open the Evidence view, then its tab
-    await press("Evidence");
-    await press("Deploy diff", page.getByRole("tab", { name: "Deploy diff" }));
-  }
+  if (await button(page, "Evidence").isVisible()) await press("Evidence"); // phone layout
+  await press("Deploy diff", page.getByRole("tab", { name: "Deploy diff" }));
   await expect(evidence(page)).toContainText("DB_POOL_SIZE");
   await press("Propose rollback");
   await expect(incident).toBeFocused(); // never stranded on <body>, never auto-focused on Approve

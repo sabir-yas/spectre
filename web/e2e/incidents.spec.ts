@@ -1,11 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { advance, API, button, incidentState, rate } from "./helpers";
+import { advance, API, button, incidentState, investigate, rate } from "./helpers";
 
 async function surge(page: Page) {
   await page.goto("/");
-  await page.getByRole("combobox", { name: "Incident" }).selectOption("2");
   const created = page.waitForResponse(r => r.url().endsWith("/runs") && r.request().method() === "POST");
-  await button(page, "Start simulation").click();
+  await investigate(page, 2).click();
   const run = await (await created).json();
   await expect(incidentState(page)).toContainText("Critical");
   return run.id as string;
@@ -20,7 +19,7 @@ test("rolling back does not fix the surge, and a rate limit only mitigates it", 
   await expect(incidentState(page)).toHaveAttribute("data-state", "recovering recovering");
   await advance(request, id, 100);
   await expect(incidentState(page)).toHaveAttribute("data-state", "degraded critical");
-  await expect(page.getByText("Rollback completed • failures persisted").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Remediation" })).toContainText("Rollback completed • failures persisted");
   await expect(button(page, "Propose rollback")).toBeDisabled();
 
   await button(page, "Propose rate limit").click();
@@ -38,7 +37,7 @@ test("rolling back does not fix the surge, and a rate limit only mitigates it", 
 test("the guided demo always plays incident 1", async ({ page }) => {
   await surge(page);
   await button(page, /Play guided demo/).click();
-  await expect(page.getByRole("combobox", { name: "Incident" })).toHaveValue("1");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("INC-1");
 });
 
 test("the API defaults to incident 1", async ({ request }) => {

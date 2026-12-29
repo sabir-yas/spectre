@@ -8,17 +8,20 @@ export const clock = (page: Page) => page.getByTestId("clock");
 export const connection = (page: Page) => page.getByTestId("connection");
 export const evidence = (page: Page) => page.getByTestId("evidence");
 
-/** Opens an evidence tab, on whichever layout is showing. */
-export const open = (page: Page, tab: "Logs" | "Deploy diff" | "Timeline") =>
-  page.getByRole("tablist").isVisible().then(async visible => {
-    if (!visible) await button(page, "Evidence").click();
-    await page.getByRole("tab", { name: tab }).click();
+export const timeline = (page: Page) => page.getByTestId("timeline");
+export const investigate = (page: Page, incident: 1 | 2 = 1) => button(page, `Investigate INC-${incident}`);
+
+/** Shows an evidence tab or the timeline, on whichever layout is showing. */
+export const open = (page: Page, what: "Logs" | "Deploy diff" | "Timeline") =>
+  page.getByRole("tablist").or(button(page, "Evidence")).first().waitFor().then(async () => {
+    if (await button(page, "Evidence").isVisible()) await button(page, "Evidence").click();
+    if (what !== "Timeline") await page.getByRole("tab", { name: what }).click();
   });
 
 export async function start(page: Page): Promise<string> {
   await page.goto("/");
   const created = page.waitForResponse(r => r.url().endsWith("/runs") && r.request().method() === "POST");
-  await button(page, /Start simulation/).click();
+  await investigate(page).click();
   await expect(rate(page)).toContainText("47%");
   return (await (await created).json()).id;
 }

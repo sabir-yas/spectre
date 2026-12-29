@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test";
-import { approve, advance, button, clock, evidence, open, rate, start } from "./helpers";
+import { approve, advance, button, clock, evidence, open, rate, start, timeline } from "./helpers";
 
 test("the chart cursor reads real samples, by keyboard too", async ({ page }) => {
   await start(page);
@@ -20,7 +20,7 @@ test("the graph shows failure spreading upward and recovery replica by replica",
   const payments = page.getByTestId("node-payments"), database = page.getByTestId("node-database");
   await expect(payments).toContainText("0/4 ok");
   await expect(database).toContainText("healthy"); // the database is not the problem
-  await expect(page.getByText(/↑ 503/)).toHaveCount(2);
+  await expect(page.getByText("← 503")).toHaveCount(2);
 
   await button(page, "Propose rollback").click();
   await approve(page);
@@ -61,9 +61,9 @@ test("the timeline records who acted and moves the chart cursor", async ({ page 
   await button(page, "Propose rollback").click();
   await button(page, "Approve rollback").click();
   await open(page, "Timeline");
-  await expect(evidence(page).getByRole("button", { name: /requested/ })).toContainText("manual");
-  await expect(evidence(page).getByRole("button", { name: /deployed/ })).toContainText("system");
-  await evidence(page).getByRole("button", { name: /deployed/ }).click();
+  await expect(timeline(page).getByRole("button", { name: /requested/ })).toContainText("manual");
+  await expect(timeline(page).getByRole("button", { name: /deployed/ })).toContainText("system");
+  await timeline(page).getByRole("button", { name: /deployed/ }).click();
   await expect(page.getByTestId("tip")).toContainText("09:00:00");
 });
 
@@ -109,4 +109,27 @@ test("a disconnected dashboard says so and blocks remediation until state is res
   await expect(clock(page)).toContainText("09:05:08");
   await expect(button(page, "Approve rollback")).toBeEnabled();
   expect(commands).toBe(0);
+});
+
+test("the incident list can be revisited without losing the run", async ({ page }) => {
+  await start(page);
+  await button(page, "Incidents").click();
+  await expect(page.getByRole("heading", { name: "Incident response" })).toBeVisible();
+  await expect(page.getByTestId("status")).toHaveCount(0); // no incident controls here
+  await page.getByRole("button", { name: "INC-1", exact: true }).click();
+  await expect(page.getByTestId("error-rate")).toContainText("47%");
+});
+
+test("the sidebar collapses, stays named and remembers the choice", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "phones use a bottom bar");
+  await page.setViewportSize({ width: 1440, height: 900 }); // narrower windows start collapsed
+  await page.goto("/");
+  const width = () => page.locator(".side").evaluate(el => el.getBoundingClientRect().width);
+  await button(page, "Collapse").click();
+  await expect.poll(width).toBe(64);
+  await expect(page.getByRole("link", { name: "Evaluations", exact: true })).toBeVisible();
+  await page.reload();
+  await expect.poll(width).toBe(64);
+  await button(page, "Expand").click();
+  await expect.poll(width).toBe(216);
 });

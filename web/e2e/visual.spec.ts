@@ -1,9 +1,9 @@
-/* The six approved design states at the three review sizes, driven by the real simulation.
+/* The approved design states at the three review sizes, driven by the real simulation.
  * The clock is manual, so every pixel is reproducible. Baselines are per operating system. */
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { approve, advance, button, connection, open, start } from "./helpers";
 
-const SIZES = { "desktop-1440": [1440, 900], "desktop-1280": [1280, 800], mobile: [390, 844] } as const;
+const SIZES = { "desktop-1920": [1920, 1080], "desktop-1440": [1440, 900], "desktop-1280": [1280, 800], mobile: [390, 844] } as const;
 const stage = (page: Page) => page.getByTestId("stage");
 type Setup = (page: Page, mobile: boolean, request: Parameters<Parameters<typeof test>[2]>[0]["request"]) => Promise<void>;
 
@@ -22,6 +22,7 @@ const say = (page: Page, who: "you" | "agent", text: string) =>
 const settle = (page: Page) => expect(page.locator(".agent-focus")).toHaveCount(0);
 
 const STATES: Record<string, Setup> = {
+  launch: async page => { await page.goto("/"); await expect(page.getByRole("heading", { name: "Incident response" })).toBeVisible(); },
   critical: async page => { await start(page); },
   investigating: async (page, mobile) => {
     await start(page);

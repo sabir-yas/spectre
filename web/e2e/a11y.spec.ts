@@ -26,7 +26,7 @@ const lowContrast = (page: Page) => page.evaluate(() => {
       layers.unshift(rgba(style.backgroundColor));
       opacity *= Number(style.opacity);
     }
-    const background = layers.reduce((under, layer) => over(layer, under), rgba("#09090B"));
+    const background = layers.reduce((under, layer) => over(layer, under), rgba("#0e0f11"));
     const style = getComputedStyle(el);
     const colour = rgba(el instanceof SVGElement ? style.fill : style.color);
     const seen = over([colour[0], colour[1], colour[2], colour[3] * opacity], background);

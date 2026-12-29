@@ -146,6 +146,13 @@ with the agent's first tool call: live runs showed 0.0 s. Nothing reports when t
 speaking, so all three show "not measured". Silent "..." turns are not counted. A remedy proposed after
 the person said more than the case's lines is not taken as the agent's own conclusion.
 
+## 26. One shell, and incident controls only where there is an incident
+A labelled, collapsible sidebar, one reading column and a docked assistant, chosen from two prototypes
+in design/m45. The incident list is a screen of its own and can be revisited without ending a run.
+The system map and horizontal timeline come from the denser prototype; its bottom voice deck does not,
+because the transcript needs the height. The list's previews are generated from the simulation into a
+committed file, so showing them creates no run; a test fails if the two drift.
+
 ## Known weaknesses, by priority
 | Weakness | Planned with |
 | --- | --- |

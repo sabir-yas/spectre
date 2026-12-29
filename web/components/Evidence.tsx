@@ -1,9 +1,10 @@
+import { useEffect, useRef } from "react";
 import type { Run } from "../lib/api";
 import { simTime } from "../lib/time";
 import { SERVICES, type Service, type Tab, type Ui } from "../lib/ui";
 import { Icon, type IconName } from "./icons";
 
-const TABS: [Tab, string, IconName][] = [["logs", "Logs", "logs"], ["diff", "Deploy diff", "diff"], ["timeline", "Timeline", "clock"]];
+const TABS: [Tab, string, IconName][] = [["logs", "Logs", "logs"], ["diff", "Deploy diff", "diff"]];
 const SHOWN = 100;
 const KIND_ICON: Record<Run["events"][number]["kind"], IconName> =
   { deploy: "diff", alert: "alert", request: "shield", approve: "check", cancel: "dot", recovered: "check",
@@ -45,12 +46,19 @@ function Diff({ run }: { run: Run }) {
   </>;
 }
 
-function Timeline({ run, ui }: { run: Run; ui: Ui }) {
-  return run.events.map((entry, i) => <button key={i} className={`event ${ui.cursor === entry.tick ? "at" : ""}`}
-    onClick={() => ui.setCursor(entry.tick)}>
-    <time>{simTime(entry.tick).slice(0, 5)}</time><Icon name={KIND_ICON[entry.kind]} /><span>{entry.text}</span>
-    <span className="badge">{entry.origin}</span>
-  </button>);
+/** Left to right. Choosing an entry moves the chart cursor to that moment. */
+export function Timeline({ run, ui }: { run: Run; ui: Ui }) {
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => { list.current!.scrollLeft = list.current!.scrollWidth; }, [run.events.length]);
+  return <section className="track" aria-label="Timeline">
+    <h2>Timeline</h2>
+    <ol ref={list} data-testid="timeline">{run.events.map((entry, i) => <li key={i} className={`k-${entry.kind}`}>
+      <button className={`event ${ui.cursor === entry.tick ? "at" : ""}`} onClick={() => ui.setCursor(entry.tick)}>
+        <span className="when"><time>{simTime(entry.tick).slice(0, 5)}</time><span className="origin">{entry.origin}</span></span>
+        <span className="what"><Icon name={KIND_ICON[entry.kind]} />{entry.text}</span>
+      </button>
+    </li>)}</ol>
+  </section>;
 }
 
 export function Evidence({ run, ui }: { run: Run; ui: Ui }) {
@@ -73,7 +81,7 @@ export function Evidence({ run, ui }: { run: Run; ui: Ui }) {
       </div>}
     </header>
     <div className="tabbody" role="tabpanel" tabIndex={0} aria-label={ui.tab} data-testid="evidence">
-      {ui.tab === "logs" ? <Logs run={run} ui={ui} /> : ui.tab === "diff" ? <Diff run={run} /> : <Timeline run={run} ui={ui} />}
+      {ui.tab === "logs" ? <Logs run={run} ui={ui} /> : <Diff run={run} />}
     </div>
   </section>;
 }

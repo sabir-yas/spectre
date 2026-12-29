@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, CaseDetail, OUTCOME, SOURCE, SourceCard } from "../../components/evals";
-import { Icon, Logo } from "../../components/icons";
+import { Icon } from "../../components/icons";
+import { Sidebar } from "../../components/Shell";
 import { evals, type Case, type Detail, type Outcome, type Overview } from "../../lib/evals";
 
 type Filters = { incident: string; source: string; outcome: string };
@@ -39,10 +40,8 @@ export default function Evaluations() {
     </select></label>;
 
   return <div className="evals">
-    <header className="top">
-      <a className="brand" href="/"><Logo />spectre</a><span className="crumb">/ <b>evaluations</b></span>
-      <span className="synthetic">SYNTHETIC</span><span className="spacer" /><a className="btn" href="/">Back to sandbox</a>
-    </header>
+    <Sidebar current="evals" />
+    <header className="top"><span className="title">Evaluations</span><span className="spacer" /><span className="synthetic">Synthetic data</span></header>
     <main aria-busy={!data && !problem}>
       <h1>Agent evaluations</h1>
       <p className="muted">Sources are counted separately and never combined into one score. Software tests are a separate thing again: run them with npm test.</p>

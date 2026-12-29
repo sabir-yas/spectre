@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { fixturesOnly } from "./helpers";
 
-const SIZES = { "desktop-1440": [1440, 900], "desktop-1280": [1280, 800], mobile: [390, 844] } as const;
+const SIZES = { "desktop-1920": [1920, 1080], "desktop-1440": [1440, 900], "desktop-1280": [1280, 800], mobile: [390, 844] } as const;
 const VIEWS = { overview: "/evals", failure: "/evals?result=274e696cded4a783eaac7758e924f9a6" };
 
 for (const [view, path] of Object.entries(VIEWS)) {
