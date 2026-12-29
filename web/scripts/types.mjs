@@ -5,7 +5,7 @@ import openapiTS, { astToString } from "openapi-typescript";
 
 const spec = execFileSync("uv", ["run", "--no-project", "python", "-c",
   "import json; from api.main import app; print(json.dumps(app.openapi()))"],
-  { cwd: new URL("../..", import.meta.url), encoding: "utf8" });
+  { cwd: new URL("../..", import.meta.url), encoding: "utf8", env: { ...process.env, SPECTRE_EVAL: "1" } });
 const generated = astToString(await openapiTS(JSON.parse(spec)));
 const file = new URL("../lib/schema.d.ts", import.meta.url);
 

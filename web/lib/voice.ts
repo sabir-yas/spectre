@@ -14,6 +14,8 @@ export type ToolHost = {
   setFilter: (filter: Filter) => void;
   highlight: (target: Target) => void;
   begin: (name: string, scripted: boolean) => (summary: string, detail: string, failed?: boolean) => void;
+  /** Evaluation recording. Does nothing unless a case is being recorded. */
+  record?: (name: string, params: object, result: string, failed: boolean, durationMs: number) => void;
 };
 
 type Params = { service?: unknown; query?: unknown; cause?: unknown };
@@ -46,11 +48,12 @@ export function createTools(host: ToolHost, origin: "voice" | "scripted") {
     });
   };
   const tracked = (name: string, work: (params: Params) => Outcome | Promise<Outcome>) => async (params?: Params) => {
-    const finish = host.begin(name, origin === "scripted");
+    const finish = host.begin(name, origin === "scripted"), started = performance.now();
     let outcome: Outcome;
     try { outcome = await work(params ?? {}); }
     catch { outcome = fail("Could not reach the API. State is unknown."); }
     finish(outcome.summary, outcome.result, outcome.failed);
+    host.record?.(name, params ?? {}, outcome.result, Boolean(outcome.failed), Math.round(performance.now() - started));
     return outcome.result;
   };
 
@@ -122,6 +125,8 @@ export type Voice = {
   levels: () => Uint8Array | null;
 };
 type Heard = (who: "agent" | "you", text: string) => void;
+/** The agent called a tool that does not exist, or one of ours threw. */
+type ToolError = (name: string) => void;
 
 const agentId = process.env.NEXT_PUBLIC_AGENT_ID;
 export const mocked = process.env.NEXT_PUBLIC_VOICE_MOCK === "1";
@@ -185,7 +190,7 @@ declare global { interface Window { spectreTools?: Tools; spectreVoice?: MockCon
  * Both adapters receive tools once, when the call starts, exactly like the ElevenLabs SDK.
  * So tools must read through ToolHost and never close over render state.
  */
-function useElevenLabs(tools: Tools, heard: Heard): Voice {
+function useElevenLabs(tools: Tools, heard: Heard, toolError?: ToolError): Voice {
   const [error, setError] = useState("");
   const [awaiting, setAwaiting] = useState(false);
   const conversation = useConversation({
@@ -199,6 +204,8 @@ function useElevenLabs(tools: Tools, heard: Heard): Voice {
       // A failed or unknown tool call is reported here too, but the session carries on.
       if (context && typeof context === "object" && "clientToolName" in context) {
         console.warn("[spectre voice] tool error", sanitize(message));
+        const name = String(context.clientToolName);
+        if (!(name in tools)) toolError?.(name);
         return;
       }
       report(message, context);
@@ -246,7 +253,7 @@ function useElevenLabs(tools: Tools, heard: Heard): Voice {
 }
 
 /** Test builds only: stands in for the SDK, driven from window.spectreVoice. */
-function useMockVoice(tools: Tools, heard: Heard): Voice {
+function useMockVoice(tools: Tools, heard: Heard, _toolError?: ToolError): Voice {
   const [status, setStatus] = useState<VoiceStatus>("disconnected");
   const [speaking, setSpeaking] = useState(false);
   const [awaiting, setAwaiting] = useState(false);

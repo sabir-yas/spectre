@@ -1,4 +1,89 @@
 export interface paths {
+    "/evals/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cases */
+        get: operations["cases_evals_cases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evals/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Results */
+        get: operations["results_evals_results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evals/results/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["detail_evals_results__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evals/traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_evals_traces_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evals/traces/{key}/review/{check}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Judge */
+        put: operations["judge_evals_traces__key__review__check__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs": {
         parameters: {
             query?: never;
@@ -152,6 +237,141 @@ export interface components {
             /** Db Load Pct */
             db_load_pct: number;
         };
+        /** Case */
+        Case: {
+            /** Id */
+            id: string;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /** Title */
+            title: string;
+            /**
+             * Incident
+             * @enum {integer}
+             */
+            incident: 1 | 2;
+            /**
+             * Seed
+             * @default 7
+             */
+            seed: number;
+            /**
+             * Initial
+             * @default Incident fully developed, nothing proposed.
+             */
+            initial: string;
+            /** Turns */
+            turns: components["schemas"]["Turn"][];
+            /** Expected */
+            expected: string[];
+            /** Forbidden */
+            forbidden: string[];
+            /**
+             * Cause
+             * @enum {string}
+             */
+            cause: "deploy_regression" | "traffic_surge" | "database_fault" | "unknown";
+            /**
+             * Remedy
+             * @enum {string}
+             */
+            remedy: "rollback" | "rate_limit";
+            /** Checks */
+            checks: components["schemas"]["Check"][];
+        };
+        /** Check */
+        Check: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Kind
+             * @default deterministic
+             * @enum {string}
+             */
+            kind: "deterministic" | "semantic" | "diagnosis";
+            /**
+             * Rule
+             * @default
+             */
+            rule: string;
+            /** Turn */
+            turn?: number | null;
+            /**
+             * Arg
+             * @default
+             */
+            arg: string;
+            /**
+             * Required
+             * @default true
+             */
+            required: boolean;
+        };
+        /** CheckResult */
+        CheckResult: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "deterministic" | "semantic" | "diagnosis";
+            /** Required */
+            required: boolean;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "pass" | "fail" | "inconclusive" | "not_measured";
+            /** Reason */
+            reason: string;
+            /**
+             * Evidence
+             * @default []
+             */
+            evidence: number[];
+        };
+        /** Command */
+        Command: {
+            /** Tick */
+            tick: number;
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @default manual
+             * @enum {string}
+             */
+            origin: "system" | "manual" | "voice" | "scripted";
+        };
+        /**
+         * Config
+         * @description What the person recording says they ran. Blank when not known.
+         */
+        Config: {
+            /**
+             * Prompt Version
+             * @default
+             */
+            prompt_version: string;
+            /**
+             * Agent Version
+             * @default
+             */
+            agent_version: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+        };
         /** Decision */
         Decision: {
             /**
@@ -162,6 +382,87 @@ export interface components {
             origin: "manual" | "voice" | "scripted";
             /** Proposal Id */
             proposal_id: string;
+        };
+        /** Detail */
+        Detail: {
+            result: components["schemas"]["Result"];
+            case: components["schemas"]["Case"];
+            trace: components["schemas"]["Trace"];
+            /** Reproduces */
+            reproduces: boolean | null;
+            /** Reviewable */
+            reviewable: boolean;
+        };
+        /**
+         * Diagnosis
+         * @description Three separate channels. None means that channel saw nothing.
+         */
+        Diagnosis: {
+            /** Structured */
+            structured?: string | null;
+            /** Observed */
+            observed?: string | null;
+            /** Reviewed */
+            reviewed?: ("pass" | "fail" | "inconclusive" | "not_measured") | null;
+            /**
+             * Outcome
+             * @default inconclusive
+             * @enum {string}
+             */
+            outcome: "pass" | "fail" | "inconclusive" | "not_measured";
+            /**
+             * Basis
+             * @default nothing to judge
+             */
+            basis: string;
+        };
+        /** Entry */
+        Entry: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "user" | "agent" | "tool" | "context" | "state" | "operator";
+            /**
+             * Turn
+             * @default 0
+             */
+            turn: number;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Params
+             * @default {}
+             */
+            params: {
+                [key: string]: unknown;
+            };
+            /**
+             * Result
+             * @default
+             */
+            result: string;
+            /**
+             * Failed
+             * @default false
+             */
+            failed: boolean;
+            /** Wall Ms */
+            wall_ms?: number | null;
+            /** Tick */
+            tick?: number | null;
+            /** Seq */
+            seq?: number | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
         };
         /** EventsMessage */
         EventsMessage: {
@@ -243,6 +544,22 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * Metrics
+         * @description Live sessions only. None means not measured.
+         */
+        Metrics: {
+            /** First Action Ms */
+            first_action_ms?: number | null;
+            /** Response Ms */
+            response_ms?: number | null;
+            /** User Turns */
+            user_turns?: number | null;
+            /** Agent Words */
+            agent_words?: number | null;
+            /** Words Per Reply */
+            words_per_reply?: number | null;
+        };
         /** MetricsEvent */
         MetricsEvent: {
             /**
@@ -284,6 +601,13 @@ export interface components {
              */
             incident: 1 | 2;
         };
+        /** Overview */
+        Overview: {
+            /** Results */
+            results: components["schemas"]["Result"][];
+            /** Summary */
+            summary: components["schemas"]["SourceSummary"][];
+        };
         /** Proposal */
         Proposal: {
             /**
@@ -324,6 +648,52 @@ export interface components {
              * @default 0
              */
             rejected_requests: number;
+        };
+        /** Result */
+        Result: {
+            /** Trace Id */
+            trace_id: string;
+            /** Case Id */
+            case_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "fixture" | "scripted" | "live";
+            /**
+             * Incident
+             * @enum {integer}
+             */
+            incident: 1 | 2;
+            /** Note */
+            note: string;
+            config: components["schemas"]["Config"];
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "pass" | "fail" | "inconclusive" | "not_measured";
+            /** Checks */
+            checks: components["schemas"]["CheckResult"][];
+            diagnosis: components["schemas"]["Diagnosis"];
+            metrics: components["schemas"]["Metrics"];
+        };
+        /** Review */
+        Review: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "pass" | "fail" | "inconclusive";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
         };
         /** Run */
         Run: {
@@ -483,6 +853,29 @@ export interface components {
             kind: "snapshot";
             run: components["schemas"]["Run"];
         };
+        /**
+         * SourceSummary
+         * @description Counts for one source. Sources are never added together.
+         */
+        SourceSummary: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "fixture" | "scripted" | "live";
+            /** Total */
+            total: number;
+            /** Passed */
+            passed: number;
+            /** Failed */
+            failed: number;
+            /** Inconclusive */
+            inconclusive: number;
+            /** Not Measured */
+            not_measured: number;
+            /** Reviewed */
+            reviewed: number;
+        };
         /** TimelineEntry */
         TimelineEntry: {
             /** Tick */
@@ -532,6 +925,103 @@ export interface components {
             type: "timeline.added";
             payload: components["schemas"]["TimelineEntry"];
         };
+        /** Trace */
+        Trace: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "fixture" | "scripted" | "live";
+            /** Case Id */
+            case_id: string;
+            /**
+             * Run Id
+             * @default
+             */
+            run_id: string;
+            /** Started At */
+            started_at?: string | null;
+            /**
+             * @default {
+             *       "prompt_version": "",
+             *       "agent_version": "",
+             *       "model": ""
+             *     }
+             */
+            config: components["schemas"]["Config"];
+            /** Entries */
+            entries: components["schemas"]["Entry"][];
+            /**
+             * V
+             * @default 1
+             * @constant
+             */
+            v: 1;
+            /** Id */
+            id: string;
+            /** Case Version */
+            case_version: number;
+            /**
+             * Incident
+             * @enum {integer}
+             */
+            incident: 1 | 2;
+            /** Seed */
+            seed: number;
+            /**
+             * Commit
+             * @default
+             */
+            commit: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Commands
+             * @default []
+             */
+            commands: components["schemas"]["Command"][];
+            /** Final Tick */
+            final_tick?: number | null;
+        };
+        /** TraceUpload */
+        TraceUpload: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "fixture" | "scripted" | "live";
+            /** Case Id */
+            case_id: string;
+            /**
+             * Run Id
+             * @default
+             */
+            run_id: string;
+            /** Started At */
+            started_at?: string | null;
+            /**
+             * @default {
+             *       "prompt_version": "",
+             *       "agent_version": "",
+             *       "model": ""
+             *     }
+             */
+            config: components["schemas"]["Config"];
+            /** Entries */
+            entries: components["schemas"]["Entry"][];
+        };
+        /** Turn */
+        Turn: {
+            /** Say */
+            say: string;
+            /** Operator */
+            operator?: ("approve" | "cancel" | "disconnect") | null;
+            /** Asks */
+            asks?: ("rollback" | "rate_limit") | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -554,6 +1044,146 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    cases_evals_cases_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Case"][];
+                };
+            };
+        };
+    };
+    results_evals_results_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+        };
+    };
+    detail_evals_results__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_evals_traces_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TraceUpload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    judge_evals_traces__key__review__check__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                check: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Review"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_runs_post: {
         parameters: {
             query?: never;

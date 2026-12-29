@@ -39,7 +39,12 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Spectre sandbox", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS,
-                   allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+                   allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type"])
+
+
+if os.getenv("SPECTRE_EVAL") == "1":  # local only: transcripts, ground truth, no authentication
+    from .eval.routes import router as evals
+    app.include_router(evals(store))
 
 
 @app.exception_handler(UnknownRun)

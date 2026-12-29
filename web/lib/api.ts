@@ -7,7 +7,8 @@ export type Origin = "manual" | "voice" | "scripted";
 export type Action = NonNullable<Run["action"]>;
 export type Incident = NonNullable<Run["incident"]>;
 
-const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const base = API_BASE;
 const TIMEOUT_MS = 8000;
 
 export class ApiError extends Error {

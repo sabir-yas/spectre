@@ -8,11 +8,13 @@ import { Icon } from "../components/icons";
 import { IncidentHeader, Metrics, Stale, Summary } from "../components/Incident";
 import { Approval } from "../components/Approval";
 import { Nav, Topbar } from "../components/Shell";
+import { RecordBar } from "../components/RecordBar";
 import { VoiceRail } from "../components/VoiceRail";
 import type { Incident } from "../lib/api";
 import { useDemo } from "../lib/demo";
 import { useFeed } from "../lib/feed";
 import { useIncident } from "../lib/incident";
+import { useRecorder } from "../lib/trace";
 import { useUi, type View } from "../lib/ui";
 import { createTools, statusUpdate, useVoice } from "../lib/voice";
 
@@ -28,11 +30,15 @@ function Console() {
   const { run, error, pending, connection, attempt } = incident;
   const stale = Boolean(run) && connection === "reconnecting";
   const feed = useFeed();
+  const recorder = useRecorder(run, incident.ref);
   const host = {
     ref: incident.ref, refresh: incident.refresh, live: incident.live, propose: incident.propose,
-    show: ui.show, setFilter: ui.setFilter, highlight: ui.highlight, begin: feed.begin,
+    show: ui.show, setFilter: ui.setFilter, highlight: ui.highlight, begin: feed.begin, record: recorder.tool,
   };
-  const voice = useVoice(createTools(host, "voice"), (who, text) => feed.say(who, text, false, incident.ref.current?.tick));
+  const voice = useVoice(createTools(host, "voice"), (who, text) => {
+    feed.say(who, text, false, incident.ref.current?.tick);
+    recorder.said(who, text, false);
+  }, name => recorder.tool(name, {}, "", true, 0));
   const busy = Boolean(pending);
   const work = useRef<HTMLElement>(null);
 
@@ -42,7 +48,9 @@ function Console() {
   }, [busy, run?.phase]);
 
   useEffect(() => {
-    if (run) voice.tell(statusUpdate(run));
+    if (!run || voice.status !== "connected") return;
+    voice.tell(statusUpdate(run));
+    recorder.context(statusUpdate(run));
   }, [run?.id, run?.phase, voice.status]);
 
   const [chosen, setChosen] = useState<Incident>(1);
@@ -61,7 +69,10 @@ function Console() {
   }
 
   // The script only knows incident 1.
-  const demo = useDemo(createTools(host, "scripted"), { ref: incident.ref, live: incident.live, start: () => freshRun(1) }, feed);
+  const demo = useDemo(createTools(host, "scripted"), { ref: incident.ref, live: incident.live, start: () => freshRun(1) }, {
+    ...feed,
+    say: (who, text, scripted, tick) => { feed.say(who, text, scripted, tick); recorder.said(who, text, true); },
+  });
   const playing = demo.status === "running" || demo.status === "waiting";
 
   // Restarting by hand abandons the script; the script restarts through freshRun.
@@ -102,6 +113,7 @@ function Console() {
     <main className="work" ref={work} tabIndex={-1} aria-label="Incident" aria-busy={busy}>
       <p role="status" className="sr-only">{announcement}</p>
       {error && <p role="alert" className="alert"><Icon name="alert" />{error}</p>}
+      <RecordBar recorder={recorder} onStart={async next => { voice.stop(); return (await start(next)) === true; }} />
       {!run ? <div className="hero">
         <h1>Payment failures, live</h1>
         <p>A synthetic incident in a local sandbox. Investigate it by voice or by hand; only you can approve the fix.</p>

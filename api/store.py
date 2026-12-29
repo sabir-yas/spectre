@@ -45,6 +45,12 @@ class Store:
         with self._lock:
             return self._copy(self._get(key))
 
+    def history(self, key: str):
+        """What is needed to re-simulate a run: (incident, commands, latest tick)."""
+        with self._lock:
+            simulation = self._get(key)
+            return simulation.incident, list(simulation.commands), simulation.sim.tick
+
     def command(self, key: str, name: str, proposal_id: str | None = None,
                 origin: Origin = "manual") -> Run:
         with self._lock:

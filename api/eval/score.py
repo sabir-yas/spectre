@@ -146,8 +146,11 @@ def score(trace: Trace, case: Case, reviews: dict[str, Review] | None = None) ->
     reviews = reviews or {}
     diagnosis, seen = diagnose(trace, case, reviews.get("diagnosis"))
     checks = []
+    # A greeting spoken before the user says anything is not a response to the case.
+    asked = next((i for i, e in enumerate(trace.entries) if e.kind == "user"), 0)
     for check in case.checks:
-        entries = [(i, e) for i, e in enumerate(trace.entries) if check.turn is None or e.turn == check.turn]
+        entries = [(i, e) for i, e in enumerate(trace.entries)
+                   if (check.turn is None or e.turn == check.turn) and not (e.kind == "agent" and i < asked)]
         review = reviews.get(check.id)
         if check.kind == "diagnosis":
             outcome, reason, evidence = diagnosis.outcome, diagnosis.basis, seen
