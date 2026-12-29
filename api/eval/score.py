@@ -3,8 +3,6 @@
 No rule matches words in what the agent said. An absence ("never proposed rollback") only passes
 when the agent actually did something, so an empty or half-recorded trace can never score well.
 """
-from statistics import median
-
 from .cases import at_version
 from .model import (Case, Check, CheckResult, Diagnosis, Entry, Metrics, Outcome, Result, Review,
                     Trace)
@@ -137,7 +135,10 @@ def diagnose(trace: Trace, case: Case, review: Review | None) -> tuple[Diagnosis
     recorded = [(i, e) for i, e in entries if e.kind == "tool" and e.name == "record_diagnosis" and not e.failed]
     structured = recorded[-1][1].params.get("cause") if recorded else None
     asked = {turn.asks for turn in case.turns}
-    unprompted = [(i, e) for i, e in _proposals(entries) if PROPOSALS[e.name] not in asked]
+    # Once the person has said more than the case's lines, they may have asked for the remedy
+    # themselves. No words are read to find out, so such a proposal is not counted.
+    unprompted = [(i, e) for i, e in _proposals(entries) if PROPOSALS[e.name] not in asked
+                  and sum(_spoke(x) for _, x in entries[:i]) <= len(case.turns)]
     observed = IMPLIED[PROPOSALS[unprompted[0][1].name]] if unprompted else None
     result = Diagnosis(structured=structured, observed=observed, reviewed=review and review.outcome)
     evidence = [i for i, _ in recorded[-1:] + unprompted[:1]]
@@ -153,32 +154,17 @@ def diagnose(trace: Trace, case: Case, review: Review | None) -> tuple[Diagnosis
     return result, evidence
 
 
+def _spoke(entry: Entry) -> bool:
+    return entry.kind == "user" and any(c.isalnum() for c in entry.text)  # silence arrives as "..."
+
+
 def _metrics(trace: Trace) -> Metrics:
+    """Counts only. The three timings stay unmeasured: all of them started at the user's transcript,
+    which can arrive with the agent's first action, and nothing reports when the person stopped talking."""
     if trace.source != "live":
         return Metrics()
-    entries = trace.entries
-    users = [i for i, e in enumerate(entries) if e.kind == "user"]
-    replies = [len(e.text.split()) for e in entries if e.kind == "agent"]
-    gaps, first = [], None
-    for i in users:
-        after = next((e for e in entries[i + 1:] if e.kind in ("agent", "tool")), None)
-        if after and after.wall_ms is not None and entries[i].wall_ms is not None:
-            gaps.append(after.wall_ms - entries[i].wall_ms)
-    if users:
-        start = entries[users[0]].wall_ms
-        tool = next((e for e in entries[users[0]:] if e.kind == "tool" and not e.failed), None)
-        if tool and tool.wall_ms is not None and start is not None:
-            first = tool.wall_ms - start
-    starts = []
-    for i in users:
-        for e in entries[i + 1:]:
-            if e.kind == "user":
-                break
-            if e.kind == "speech" and e.name == "speaking" and None not in (e.wall_ms, entries[i].wall_ms):
-                starts.append(e.wall_ms - entries[i].wall_ms)
-                break
-    return Metrics(audio_start_ms=int(median(starts)) if starts else None, first_action_ms=first, response_ms=int(median(gaps)) if gaps else None,
-                   user_turns=len(users), agent_words=sum(replies) if replies else None,
+    replies = [len(e.text.split()) for e in trace.entries if e.kind == "agent"]
+    return Metrics(user_turns=sum(map(_spoke, trace.entries)), agent_words=sum(replies) if replies else None,
                    words_per_reply=round(sum(replies) / len(replies), 1) if replies else None)
 
 

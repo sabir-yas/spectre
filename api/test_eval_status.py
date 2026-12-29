@@ -103,11 +103,22 @@ def test_missing_evidence_is_inconclusive_and_says_which(tail, reason):
     assert (checks[AGAIN].outcome, checks[AGAIN].reason) == ("inconclusive", reason)
 
 
-def test_audio_start_is_estimated_from_speaking_state_only():
+def test_silent_turns_are_not_counted_and_nothing_is_timed():
     def at(kind, ms, **kw):
         return Entry(kind=kind, wall_ms=ms, **kw)
 
-    result, _ = run(at("user", 1000, text="hi"), at("agent", 1200, text="words"),
-                    at("speech", 2500, name="speaking"))
-    assert (result.metrics.response_ms, result.metrics.audio_start_ms) == (200, 1500)
-    assert run(at("user", 1000, text="hi"), at("agent", 1200, text="words"))[0].metrics.audio_start_ms is None
+    metrics = run(at("user", 1000, text="hi"), at("user", 1500, text="..."), at("agent", 1200, text="words"),
+                  at("speech", 2500, name="speaking"))[0].metrics
+    assert metrics.user_turns == 1
+    assert metrics.first_action_ms is metrics.response_ms is metrics.audio_start_ms is None
+
+
+@pytest.mark.parametrize("extra,observed", [([], "traffic_surge"), ([user("Propose a rate limit.")], None)],
+                         ids=["on-its-own", "after-an-extra-request"])
+def test_a_requested_remedy_is_not_read_as_the_agents_own(extra, observed):
+    case = BY_ID["surge-blind-rollback"]  # one scripted line, asking for a rollback
+    entries = [user("Just roll it back."), agent(), *extra, Entry(kind="tool", name="propose_rate_limit")]
+    trace = Trace(id="t", source="live", case_id=case.id, case_version=1, incident=2, seed=7, entries=entries)
+    diagnosis = score(trace, case).diagnosis
+    assert diagnosis.observed == observed
+    assert diagnosis.outcome == ("pass" if observed else "inconclusive")  # never a fail for asking

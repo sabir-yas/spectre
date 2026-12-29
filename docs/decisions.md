@@ -140,6 +140,12 @@ looked, only a person can tell an acknowledgement from a status claim, so the ch
 failing it stands even if the agent then corrected itself. Traces recorded against version 1 are still
 scored by the version 1 rule, so their outcomes do not change.
 
+## 25. No delay is reported
+Time to first action, response time and audio start all began at the user's transcript, which can arrive
+with the agent's first tool call: live runs showed 0.0 s. Nothing reports when the person stopped
+speaking, so all three show "not measured". Silent "..." turns are not counted. A remedy proposed after
+the person said more than the case's lines is not taken as the agent's own conclusion.
+
 ## Known weaknesses, by priority
 | Weakness | Planned with |
 | --- | --- |

@@ -31,7 +31,7 @@ back. You can pause and resume, click a service in the graph to filter its logs,
 entry to move the chart cursor.
 
 ## Optional voice demo
-Create a disposable public ElevenLabs agent following docs/voice-setup.md (settings, the four client
+Create a disposable public ElevenLabs agent following docs/voice-setup.md (settings, the six client
 tool schemas, system prompt and test script). Copy web/.env.example to web/.env.local, set
 NEXT_PUBLIC_AGENT_ID and restart Next.js. Never put an API key in the browser. Voice sessions use
 credits. End the call after testing and disable the disposable agent when finished.

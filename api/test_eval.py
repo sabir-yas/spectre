@@ -105,7 +105,8 @@ def test_metrics_exist_only_for_live_sessions():
                say(wall_ms=4000)]
     entries[1].wall_ms = 2000
     live = score(trace("deploy-diagnosis", *entries, source="live"), BY_ID["deploy-diagnosis"]).metrics
-    assert (live.first_action_ms, live.response_ms, live.user_turns, live.agent_words) == (1000, 1000, 1, 1)
+    assert (live.user_turns, live.agent_words) == (1, 1)
+    assert live.first_action_ms is live.response_ms is live.audio_start_ms is None  # no trustworthy start
     fixture = score(trace("deploy-diagnosis", *entries), BY_ID["deploy-diagnosis"]).metrics
     assert set(fixture.model_dump().values()) == {None}
 

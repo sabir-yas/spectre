@@ -110,6 +110,7 @@ export function CaseDetail({ detail, onReviewed }: { detail: Detail; onReviewed:
     </section>}
 
     <section aria-label="Measurements"><h3>Measurements</h3>
+      <p className="faint">Delays are not measured: nothing reports when you stopped speaking.</p>
       <dl className="facts">
         <div><dt>Time to first useful action</dt><dd>{seconds(metrics.first_action_ms)}</dd></div>
         <div><dt>Median transcript arrival (not audible delay)</dt><dd>{seconds(metrics.response_ms)}</dd></div>
@@ -126,19 +127,16 @@ export function CaseDetail({ detail, onReviewed }: { detail: Detail; onReviewed:
   </article>;
 }
 
-export function SourceCard({ source, summary, results }: {
-  source: keyof typeof SOURCE; results: Result[];
+export function SourceCard({ source, summary }: {
+  source: keyof typeof SOURCE;
   summary: { total: number; passed: number; failed: number; inconclusive: number; not_measured: number; reviewed: number };
 }) {
-  const times = results.map(r => r.metrics.first_action_ms).filter((v): v is number => v != null).sort((a, b) => a - b);
   return <section className="sourcecard" aria-label={SOURCE[source]}>
     <h2>{SOURCE[source]}</h2><p className="faint">{SOURCE_NOTE[source]}</p>
     {summary.total === 0 ? <p className="empty">No results. Nothing has been measured.</p> : <>
       <p className="big">{summary.passed} <small>of {summary.total} passed</small></p>
       <p>{summary.failed} failed · {summary.inconclusive} inconclusive · {summary.not_measured} not measured</p>
       <p className="faint">{summary.reviewed} of {summary.total} have human review</p>
-      {source === "live" && <p className="faint">First useful action, median: {times.length
-        ? `${seconds(times[Math.floor((times.length - 1) / 2)])} (n=${times.length})` : "not measured"}</p>}
     </>}
   </section>;
 }
