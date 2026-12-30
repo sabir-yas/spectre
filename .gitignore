@@ -18,3 +18,7 @@ test-results-evals/
 # local quota and invitation database
 /.data/
 test-results-data/
+# terraform state and variables can hold account details
+**/.terraform/
+*.tfstate*
+*.tfvars

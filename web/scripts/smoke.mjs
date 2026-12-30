@@ -5,11 +5,13 @@ import assert from "node:assert/strict";
 
 const base = (process.argv[2] ?? "http://localhost:8088").replace(/\/$/, "");
 const browser = await chromium.launch();
+// Only for a local rehearsal of the TLS setup, where Caddy signs its own certificate.
+const options = { baseURL: base, ignoreHTTPSErrors: new URL(base).hostname === "localhost" };
 const problems = [], outside = [];
 const step = name => console.log(`ok  ${name}`);
 
 try {
-  const context = await browser.newContext({ baseURL: base });
+  const context = await browser.newContext(options);
   const page = await context.newPage();
   page.on("console", m => { if (m.type() === "error" || /Content Security Policy/i.test(m.text())) problems.push(m.text()); });
   page.on("pageerror", e => problems.push(e.message));
@@ -30,7 +32,7 @@ try {
   await page.locator('[data-testid=status][data-state^=recovered]').waitFor({ timeout: 60_000 });
   step("guided demo reaches recovery over the live stream");
 
-  const stranger = await browser.newContext({ baseURL: base });
+  const stranger = await browser.newContext(options);
   assert.equal((await stranger.request.get(`/api/runs/${run.id}`)).status(), 404);
   assert.equal((await context.request.get(`/api/runs/${run.id}`)).status(), 200);
   assert.equal((await context.request.post("/api/runs", { headers: { origin: "https://evil.example" } })).status(), 403);
