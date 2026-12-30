@@ -3,6 +3,24 @@
 Every step here is done by a person. Costs, limits and teardown are in [deployment.md](deployment.md).
 ElevenLabs labels were read from its documentation on 2026-12-29 and may have moved.
 
+## Live test record
+
+2026-12-30 (UTC), from a local production build with the server's own key and both agents. Figures are from
+the server's ledger and ElevenLabs' conversation records.
+
+| Test (section 3) | Result | What was seen |
+| --- | --- | --- |
+| 1. Normal conversation | **Passed** | Tools ran and the dashboard followed. In a second short call the agent proposed the rollback itself, and spoken approval approved nothing |
+| 2. ElevenLabs ends a long call | **Passed** | Ended at 60 s as "exceeded maximum duration"; 60 s counted; voice stayed on |
+| 3. Replay after the call ended | **Passed** (one observation) | No new conversation, the first stayed at 17 s, nothing new reserved |
+| 4. Replay during a live call | **Not run** | |
+| 5. Token expiry | **Not run** | |
+| 6. Public call is cut off | **Not run** | |
+
+Five calls used 207 s and 1,764 credits, about 511 a minute (each conversation's `cost`, which equalled its
+call charge plus its language model charge). Not exercised: the reviewer agent at 180 s (tests used 60 s),
+and any call on the public agent through the app.
+
 ## 1. Create the two agents
 
 Create `spectre-public` and `spectre-reviewer`. Give both the first message, system prompt and six client
@@ -33,11 +51,11 @@ and switches voice off.
 
 ## 2. Key and billing
 
-- [ ] New API key `spectre-server`, used by nothing else. **Scope restriction**: only the ElevenAgents
-      (conversational AI) permissions. The documentation does not name what the token and conversation
-      endpoints need: start with read only and widen if the test below says voice is unavailable.
-- [ ] **Credit quota** on that key. Start low; after test 1 set it to about 60 minutes at the measured
-      credits per minute. Its reset period, and whether it counts calls started with a token, are not documented.
+- [ ] New API key `spectre-server`, used by nothing else, with only the ElevenAgents permission, set to
+      **Write**. With read only the token request is refused (`missing_permissions`, `convai_write`). Write
+      access can also change or delete the agents.
+- [ ] **Credit quota** on that key: about 31,000, which is 60 minutes at the measured rate. Its reset period,
+      and whether it counts calls started with a token, are not documented.
 - [ ] **IP allowlisting**: only after the server exists, with its fixed IP.
 - [ ] Subscription page: **Auto Top Up** off, a monthly spend cap set in Top Up settings, no spare prepaid
       balance, and usage-based billing off if your account shows it (older accounts).
@@ -47,8 +65,11 @@ and switches voice off.
 
 No AWS resource is needed; voice works on `localhost` without HTTPS. **Usage:** about 5 minutes of
 conversation if every replayed token is refused, at most 8.5 if all connect and you stop each at the time
-shown, out of the 275 included minutes the Creator config assumes. Language model charges come on top.
+shown, out of the 275 included minutes the Creator config assumes.
 Minutes used here count against the server's 60 if you deploy in the same calendar month.
+
+Once a server is live, run the remaining tests against it and set `SPECTRE_VOICE_ENABLED=false` on your own
+machine. A local call on the same two agents looks unissued to the server, which switches voice off.
 
 Setup:
 
@@ -106,7 +127,8 @@ scope; `KeyError` means the token response had no `conversation_id`, which needs
 **Restore before deploying:** reviewer agent max duration **180**, concurrent calls **1**, daily limit **4**.
 The server's `.env` keeps `SPECTRE_VOICE_REVIEWER_SESSION_SECONDS=180`: do not copy the laptop's `.env`.
 Then reload the page (removes the snippet), compare `status` credits with the ElevenLabs usage page,
-`docker compose down -v`, and remove `.env` if you do not want the key on this machine.
+and remove `.env` if you do not want the key on this machine. `docker compose down -v` also deletes the local
+ledger, so run it only when you no longer need those counts.
 
 ## 4. Go / no-go
 
@@ -117,6 +139,9 @@ Then reload the page (removes the snippet), compare `status` credits with the El
 | **D. Deployed, voice off** | smoke test passes on the domain over HTTPS; `free -m` shows at least 250 MB available while you use it; no out-of-memory kill; web logs show no visitor address; the outbound cap and network alarm below are in place | roll back or `terraform destroy` |
 | **E. Recruiter and owner voice** | tests 1 and 2 passed, and `status` shows voice on after a first call from the server | keep `SPECTRE_VOICE_ENABLED=false` |
 | **F. Public voice** | tests 3, 4 and 6 passed; two different networks each get their own public session | `SPECTRE_VOICE_PUBLIC_MONTHLY_MINUTES=0` |
+
+As of 2026-12-30, tests 1 to 3 have passed and 4 to 6 have not been run. Gate F is closed. Gate E still needs
+the first call from the server.
 
 `voice off` on the server stops new tokens for all three pools at once. It does not end a call in progress or
 withdraw a token already issued; for that, delete the API key and the agent (whether either cuts a live call
@@ -171,7 +196,8 @@ Read these before gate C. Each is open by choice, not fixed.
 | Risk | What could happen | What limits it |
 | --- | --- | --- |
 | **Outbound traffic has no ceiling until section 5 is done** | Someone downloading in a loop passes the 2 TB allowance, then $0.09/GB | The cap and alarm above; delete the instance |
-| Token reuse is undocumented, and a reused token may be invisible to the server | Calls outside the ledger, possibly never counted | Tests 3 and 4; agent max duration, concurrency and daily limits (whether replays count toward them is untested); key credit quota; no auto top-up |
+| Token reuse is undocumented, and a reused token may be invisible to the server | Calls outside the ledger, possibly never counted | One replay after a call ended started nothing (test 3); during a live call is untested (test 4). Agent max duration, concurrency and daily limits (whether replays count toward them is untested); key credit quota; no auto top-up |
+| The server's key has write access | Whoever holds it can turn an agent's authentication off or raise its limits | Kept only in the server's `.env`; IP allowlist; revoke it |
 | Public voice can be used up | 3 addresses end it for a day, 13 for the month | Recruiter and owner time is separate; the guided demo is unaffected |
 | Two public tokens can hold both lines | Recruiters wait up to two minutes, a few times a day | Per-agent concurrency limit |
 | The sandbox can be filled | 13 addresses holding streams open block new runs for up to 30 minutes | Restart the API |

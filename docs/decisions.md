@@ -181,7 +181,7 @@ guarantee than filtering one router by environment.
 ## Known weaknesses, by priority
 | Weakness | Planned with |
 | --- | --- |
-| Token lifetime and reuse are undocumented; a reused token would spend outside the ledger until noticed | First live call (deployment.md) |
+| Token lifetime, and replay during a live call, are untested; a reused token would spend outside the ledger until noticed | Tests 4 and 5 (phase-b.md), before public voice |
 | Public voice can be used up by someone with several addresses; only a challenge would stop that | If it happens |
 | The approve route cannot tell a click from a script holding the visitor's cookie; it guards against the agent | Accepted for a sandbox |
 | Runs live in one process and are lost on restart | Later |

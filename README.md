@@ -243,8 +243,9 @@ teardown. In short:
 
 ## Known limitations
 
-- Not deployed yet, and the server-issued voice path has only met a stand-in for ElevenLabs
-- Whether a conversation token can be reused is undocumented; it decides how firm the voice budget is
+- Not deployed yet. Server-issued voice has been tried against ElevenLabs from one local machine;
+  [what passed and what was not run](docs/phase-b.md#live-test-record)
+- Whether a conversation token can be replayed during a live call is untested, so public voice stays closed
 - A determined visitor with several addresses can use up public voice or crowd the sandbox
 - Runs live in one process's memory and are lost on restart
 - Two hand-tuned scenarios, which an agent could learn

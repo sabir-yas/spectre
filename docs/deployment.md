@@ -20,8 +20,8 @@ No account, key or database server. Live voice is off; the guided demo and manua
 
 ## Cost
 
-Prices read on 2026-12-29 from [the Lightsail pricing page](https://aws.amazon.com/lightsail/pricing/) and
-`aws lightsail get-bundles --region us-east-1`. Check them again before provisioning.
+Prices read on 2026-12-30 from [the Lightsail pricing page](https://aws.amazon.com/lightsail/pricing/) and
+[FAQ](https://aws.amazon.com/lightsail/faq/). Check them again before provisioning.
 
 | Item | Monthly |
 | --- | --- |
@@ -31,13 +31,16 @@ Prices read on 2026-12-29 from [the Lightsail pricing page](https://aws.amazon.c
 | Registry, database, load balancer, NAT gateway, monitoring | not used |
 | **Expected total** | **$7.00 plus tax** |
 
-A domain name is extra and not priced here. Automatic HTTPS needs one (a free subdomain service also works).
+Automatic HTTPS needs a domain name. A `.com` was $11.81 a year and a `.dev` $12.87 on
+[Porkbun's list](https://porkbun.com/products/domains) (undated); a free subdomain service also works. With a
+domain that is about $96 a year before tax, and $84 without. Lightsail's own DNS zones are included; a Route 53
+hosted zone would add $0.50 a month. The ElevenLabs subscription is separate.
 
 ### What could make it more
 
 | Cause | Charge | Avoid by |
 | --- | --- | --- |
-| Outbound traffic past the 2 TB allowance | $0.09/GB (US East) | see estimate below |
+| Outbound traffic past the 2 TB allowance, which inbound traffic also uses up | $0.09/GB (US East) | see estimate below |
 | Snapshots, manual or automatic | $0.05/GB-month | leaving automatic snapshots off |
 | A static IP left unattached for over an hour | $0.005/h | releasing it with the instance |
 | A **stopped** instance | full price | deleting it, not stopping it |
@@ -64,7 +67,9 @@ is not confirmed. A $7 instance makes $5 fire every month: that alarm confirms t
 
 ### Region
 
-`us-east-1`: same price as other regions, with the full transfer allowance. Latency was not measured.
+`us-east-1`: same price, with the full transfer allowance (Mumbai, Sydney, Jakarta, Malaysia, Hong Kong and
+São Paulo include half). Voice audio goes from the browser to ElevenLabs, not through this server. Latency was
+not measured.
 
 ## Live voice
 
@@ -97,14 +102,15 @@ also refuses voice while it cannot read the provider's records.
 ### What can still cost money
 
 The minute caps cover calls made as intended. They depend on facts that are **not documented** by
-ElevenLabs and must be checked with real calls:
+ElevenLabs. What has and has not been checked with real calls is in [phase-b.md](phase-b.md):
 
 - How long a conversation token lives, and whether it can start more than one conversation. If it can be
   reused, a visitor can spend outside the ledger. If the second call gets a new conversation ID, voice switches
-  itself off after it ends and is processed; if it gets the same ID, the server may never see it. Test this
-  before opening public voice: [phase-b.md](phase-b.md).
+  itself off after it ends and is processed; if it gets the same ID, the server may never see it. One replay
+  after a call ended started nothing. A replay during a live call is untested: test it before opening public
+  voice.
 - Whether the key's credit quota applies to conversations started with a token.
-- Whether max duration cuts a call exactly.
+- Whether max duration cuts a call exactly. Two calls limited to 60 s were recorded as 60 s.
 
 A call may also be recorded up to 15 seconds longer than reserved without switching voice off.
 
@@ -113,6 +119,25 @@ Also outside the minute budget: language model charges, your own tests on these 
 
 Public voice can be **used up** by a determined visitor with several network addresses, without costing
 more than the caps. The guided demo and reviewer access are unaffected.
+
+## Staged rollout
+
+Each stage is the server's `spectre/.env`, applied with
+`docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build` (this clears runs in progress).
+
+| Stage | What is open | `.env` | Opens when |
+| --- | --- | --- | --- |
+| 1 | Guided demo, both incidents by hand, curated evaluation examples | `SPECTRE_DOMAIN`, `SPECTRE_VOICE_ENABLED=false`. No key, no agent IDs | gates C and D |
+| 2 | Adds voice by invitation, and for the owner | add the [Creator](../deploy/creator.env.example) values, keeping `SPECTRE_DOMAIN`, with `SPECTRE_VOICE_PUBLIC_MONTHLY_MINUTES=0` | gate E |
+| 3 | Adds limited public voice | `SPECTRE_VOICE_PUBLIC_MONTHLY_MINUTES=20` | gate F |
+
+The gates are in [phase-b.md](phase-b.md). Public and reviewer voice are switched separately, by setting
+`SPECTRE_VOICE_PUBLIC_MONTHLY_MINUTES` or `SPECTRE_VOICE_REVIEWER_MONTHLY_MINUTES` to 0; `voice off` stops all
+voice at once without a restart. At stage 2 an uninvited visitor is told this month's voice time is used up,
+which is not the real reason.
+
+Before stage 2, restore the reviewer agent to 180 s, 1 concurrent call and 4 calls a day. That concurrency
+limit means one reviewer or owner call at a time.
 
 ## Deploy
 
@@ -128,14 +153,16 @@ None of this has been run against a real server.
 3. `terraform init && terraform plan`, read it, then `terraform apply`. State stays on your machine.
 4. Point the domain's **A record** at the printed IP. Add no AAAA record: the containers have no IPv6, so
    IPv6 visitors would share one quota.
-5. On the server: `mkdir -p spectre`, then create `spectre/.env` with `SPECTRE_DOMAIN=...` and, if wanted,
-   the voice settings.
+5. On the server, set up the outbound cap and the network alarm ([phase-b.md](phase-b.md), section 5). Then
+   `mkdir -p spectre` and create `spectre/.env` for stage 1.
 6. From the repository: `deploy/ship.sh ubuntu@IP`. Images are built locally and copied over SSH; nothing
    is published to a registry.
 7. `node web/scripts/smoke.mjs https://YOUR-DOMAIN`.
 
 Roll back by setting `SPECTRE_TAG` in `spectre/.env` to an earlier commit and running
-`docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build` there.
+`docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build` there. A first deploy has no earlier
+version: use `down` there (the data volume stays), or destroy the server. To undo a voice stage, run
+`voice off`, then restore the previous `.env`.
 
 ### Running it
 
