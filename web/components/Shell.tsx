@@ -5,6 +5,10 @@ import { simTime } from "../lib/time";
 import { Icon, Logo } from "./icons";
 import { IncidentStatus } from "./Incident";
 
+// Set at build time. A link that would lead nowhere is not shown.
+const LINKS = [["Source code", process.env.NEXT_PUBLIC_REPO_URL], ["Demo video", process.env.NEXT_PUBLIC_VIDEO_URL]]
+  .filter((link): link is [string, string] => Boolean(link[1]));
+
 /** Narrow windows start collapsed; a choice made by hand is remembered. */
 function useCollapsed() {
   const [collapsed, set] = useState(false);
@@ -36,6 +40,8 @@ export function Sidebar({ current, run, onHome, onRun }: {
       <p className="group">Quality</p>
       <a {...item("evals")} data-tip="Evaluations" href="/evals"><Icon name="evals" /><span className="label">Evaluations</span></a>
     </nav>
+    {LINKS.length > 0 && <p className="links">{LINKS.map(([text, href]) =>
+      <a key={text} href={href} target="_blank" rel="noreferrer">{text}</a>)}</p>}
     <button className="item collapse" aria-expanded={!collapsed} data-tip="Expand" onClick={toggle}>
       <Icon name="collapse" /><span className="label">{collapsed ? "Expand" : "Collapse"}</span></button>
   </div>;

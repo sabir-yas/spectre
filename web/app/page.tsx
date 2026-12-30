@@ -16,6 +16,7 @@ import { useDemo } from "../lib/demo";
 import { useFeed } from "../lib/feed";
 import { useIncident } from "../lib/incident";
 import { useRecorder } from "../lib/trace";
+import { useSession } from "../lib/session";
 import { useApprovalEmphasis } from "../lib/emphasis";
 import { useUi, type View } from "../lib/ui";
 import { createTools, statusUpdate, useVoice } from "../lib/voice";
@@ -33,6 +34,7 @@ function Console() {
   const stale = Boolean(run) && connection === "reconnecting";
   const feed = useFeed();
   const recorder = useRecorder(run, incident.ref);
+  const access = useSession();
   const host = {
     ref: incident.ref, refresh: incident.refresh, live: incident.live, propose: incident.propose,
     show: ui.show, setFilter: ui.setFilter, highlight: ui.highlight, begin: feed.begin, record: recorder.tool,
@@ -43,7 +45,7 @@ function Console() {
     if (/[\p{L}\p{N}]/u.test(text)) setHeard(n => ({ ...n, [who]: n[who] + 1 }));
     feed.say(who, text, false, incident.ref.current?.tick);
     recorder.said(who, text, false);
-  }, name => recorder.tool(name, {}, "", true, 0));
+  }, name => recorder.tool(name, {}, "", true, 0), access);
   const waiting = useApprovalEmphasis(run, {
     connected: voice.status === "connected", speaking: voice.speaking, agent: heard.agent, user: heard.you,
   }, () => ui.highlight("approval"));
@@ -130,7 +132,8 @@ function Console() {
       {error && <p role="alert" className="alert"><Icon name="alert" />{error}</p>}
       <RecordBar recorder={recorder} onStart={async next => { voice.stop(); return (await start(next)) === true; }} />
       {home || !run
-        ? <Launch busy={busy} blocked={restartBlocked} demo={demoLabel} onInvestigate={start} onDemo={toggleDemo} />
+        ? <Launch busy={busy} blocked={restartBlocked} demo={demoLabel} invited={Boolean(access.info && access.info.role !== "public")}
+          onInvestigate={start} onDemo={toggleDemo} />
         : <>
           <div className="mobiletabs" role="group" aria-label="View">
             {VIEWS.map(view => <button key={view} aria-pressed={ui.view === view}
@@ -156,7 +159,7 @@ function Console() {
           <Evidence run={run} ui={ui} />
         </>}
     </main>
-    <VoiceRail voice={voice} demo={demo.status} items={feed.items} busy={busy} home={home} onVoice={toggleVoice} onDemo={toggleDemo}>
+    <VoiceRail voice={voice} info={access.info} demo={demo.status} items={feed.items} busy={busy} home={home} onVoice={toggleVoice} onDemo={toggleDemo}>
       {run && <Approval run={run} busy={busy} stale={stale} focused={ui.focus === "approval"} waiting={waiting} onPropose={action => incident.propose("manual", action)} onDecide={decide} />}
     </VoiceRail>
   </div>;

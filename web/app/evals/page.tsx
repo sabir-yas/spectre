@@ -45,6 +45,7 @@ export default function Evaluations() {
     <main aria-busy={!data && !problem}>
       <h1>Agent evaluations</h1>
       <p className="muted">Sources are counted separately and never combined into one score. Software tests are a separate thing again: run them with npm test.</p>
+      {data && !data.overview.recording && <p className="muted">These are curated synthetic examples that test the scorer. No visitor&apos;s session is recorded here.</p>}
       {problem && <p className="alert" role="alert"><Icon name="alert" />{problem}</p>}
       {data && <>
         <div className="sources">{data.overview.summary.map(s =>
@@ -78,7 +79,7 @@ export default function Evaluations() {
                 const live = results.filter(r => r.source === "live" && r.case_id === c.id).length;
                 return <li key={c.id} className="caserow"><span><b>{c.title}</b>
                   <span className="faint">incident {c.incident} · {live ? `${live} live` : "no live result"}</span></span>
-                  <a className="btn" href={`/?case=${c.id}`} aria-label={`Record: ${c.title}`}>Record</a></li>;
+                  {data.overview.recording && <a className="btn" href={`/?case=${c.id}`} aria-label={`Record: ${c.title}`}>Record</a>}</li>;
               })}</ul>
             </section>
           </div>

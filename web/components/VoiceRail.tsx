@@ -1,14 +1,16 @@
 import { useEffect, useRef } from "react";
+import type { SessionInfo } from "../lib/api";
 import type { DemoStatus } from "../lib/demo";
 import type { FeedItem } from "../lib/feed";
 import { simTime } from "../lib/time";
 import type { Voice } from "../lib/voice";
 import { Icon } from "./icons";
 
-export type VoiceState = "idle" | "connecting" | "listening" | "thinking" | "speaking" | "error";
+export type VoiceState = "idle" | "off" | "connecting" | "listening" | "thinking" | "speaking" | "error";
 
 const LABEL: Record<VoiceState, [string, string]> = {
   idle: ["Idle", "Start a session or play the demo"],
+  off: ["Voice off", "The guided demo and manual controls work"],
   connecting: ["Connecting", "Opening audio"],
   listening: ["Listening", "Mic on"],
   thinking: ["Thinking", "Working on it"],
@@ -24,7 +26,15 @@ const DEMO_LABEL: Record<Exclude<DemoStatus, "off">, [string, string]> = {
 export function voiceState(voice: Voice, toolRunning: boolean): VoiceState {
   if (voice.status === "connecting") return "connecting";
   if (voice.status === "connected") return voice.speaking ? "speaking" : toolRunning || voice.awaiting ? "thinking" : "listening";
-  return voice.status === "error" || !voice.available ? "error" : "idle";
+  return voice.status === "error" ? "error" : !voice.available ? "off" : "idle";
+}
+
+/** What a visitor should know before pressing the button. */
+function allowanceNote(info: SessionInfo | undefined) {
+  const voice = info?.voice;
+  if (!info || !voice?.available) return voice ? "" : "Voice uses your microphone and ElevenLabs credits.";
+  const left = `${voice.sessions_left} session${voice.sessions_left === 1 ? "" : "s"} left${info.role === "public" ? " today" : ""}`;
+  return `Live voice sends your microphone audio to ElevenLabs. ${left}, up to ${voice.max_seconds} s.`;
 }
 
 const BARS = 48;
@@ -70,8 +80,8 @@ function Item({ item }: { item: FeedItem }) {
   </li>;
 }
 
-export function VoiceRail({ voice, demo, items, busy, home, onVoice, onDemo, children }: {
-  voice: Voice; demo: DemoStatus; items: FeedItem[]; busy: boolean; home: boolean;
+export function VoiceRail({ voice, info, demo, items, busy, home, onVoice, onDemo, children }: {
+  voice: Voice; info: SessionInfo | undefined; demo: DemoStatus; items: FeedItem[]; busy: boolean; home: boolean;
   onVoice: () => void; onDemo: () => void; children?: React.ReactNode;
 }) {
   const scripted = demo !== "off";
@@ -79,6 +89,11 @@ export function VoiceRail({ voice, demo, items, busy, home, onVoice, onDemo, chi
   const state = voiceState(voice, toolRunning);
   const tone = scripted ? (demo === "running" ? "thinking" : "idle") : state;
   const [title, detail] = scripted ? DEMO_LABEL[demo] : LABEL[state];
+  // Invited reviewers came to talk to it. Everyone else is offered the demo first.
+  const invited = Boolean(info && info.role !== "public");
+  const note = allowanceNote(info) || voice.reason || "";
+  const explain = scripted ? detail : state === "error" && voice.error ? `${voice.error} ${detail}.`
+    : state === "off" && voice.reason ? `${voice.reason} ${detail}.` : detail;
   const session = voice.status === "connected" || voice.status === "connecting";
   const playing = demo === "running" || demo === "waiting";
   const last = items.findLast(item => item.kind === "say");
@@ -91,9 +106,9 @@ export function VoiceRail({ voice, demo, items, busy, home, onVoice, onDemo, chi
       <span className={`badge ${scripted ? "" : state === "error" ? "critical" : session ? "healthy" : ""}`} data-testid="voice-mode">
         {scripted ? "Scripted" : state === "error" ? "Unavailable" : session ? "Live voice" : "Offline"}</span>
     </div>
-    <div className={`stage v-${tone}`} data-testid="stage" data-state={scripted ? `scripted-${demo}` : state}>
+    <div className={`stage v-${tone === "off" ? "idle" : tone}`} data-testid="stage" data-state={scripted ? `scripted-${demo}` : state}>
       <Waveform levels={voice.levels} active={voice.status === "connected"} />
-      <div className="stagetext" aria-live="polite"><b>{title}</b><span>{!scripted && state === "error" && voice.error ? `${voice.error} ${detail}.` : detail}</span></div>
+      <div className="stagetext" aria-live="polite"><b>{title}</b><span>{explain}</span></div>
     </div>
     {last?.kind === "say" && <p className="said">{last.who === "agent" ? "Spectre: " : "You: "}{last.text}</p>}
     <ol className="talk" ref={talk} aria-label="Conversation" tabIndex={0}>
@@ -103,14 +118,14 @@ export function VoiceRail({ voice, demo, items, busy, home, onVoice, onDemo, chi
           It can propose a fix. It cannot approve one.</li>}
     </ol>
     {children}
-    <div className="voiceactions">
-      <button className={`btn start ${session ? "on" : ""}`} disabled={!voice.available || (busy && !session)} onClick={onVoice}>
+    <div className={`voiceactions ${invited ? "invited" : ""}`}>
+      <button className={`btn start ${session ? "on" : ""}`} disabled={(!voice.available && !session) || (busy && !session)} onClick={onVoice}>
         <Icon name={session ? "stop" : "mic"} />{session ? "End voice session" : voice.status === "error" ? "Retry voice session" : "Start voice session"}
       </button>
       {!home && <button className="btn demo" onClick={onDemo}>
         <Icon name={playing ? "stop" : "play"} />{playing ? "Stop demo" : demo === "done" ? "Replay demo" : "Play guided demo"}<small>scripted · no mic</small>
       </button>}
-      {!session && <p className="cost">Voice uses your microphone and ElevenLabs credits.</p>}
+      {!session && state !== "off" && note && <p className="cost">{note}</p>}
     </div>
   </aside>;
 }

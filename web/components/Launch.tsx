@@ -16,12 +16,15 @@ function Preview({ values, label }: { values: number[]; label: string }) {
   </svg>;
 }
 
-export function Launch({ busy, blocked, demo, onInvestigate, onDemo }: {
-  busy: boolean; blocked: boolean; demo: string; onInvestigate: (incident: Incident) => void; onDemo: () => void;
+export function Launch({ busy, blocked, demo, invited, onInvestigate, onDemo }: {
+  busy: boolean; blocked: boolean; demo: string; invited: boolean; onInvestigate: (incident: Incident) => void; onDemo: () => void;
 }) {
   return <div className="launch">
     <h1>Incident response</h1>
     <p className="lead">Investigate a synthetic outage by voice or by hand. Spectre can read the evidence and propose a fix; only your click applies it.</p>
+    {invited && <p className="invited" role="status"><Icon name="mic" />Reviewer access: live voice is ready. Press Start voice session and ask what broke.</p>}
+    <button className={`guided ${invited ? "" : "primary"}`} onClick={onDemo}><Icon name={demo === "Stop demo" ? "stop" : "play"} />
+      <span><b>{demo}</b><small>40 seconds, scripted. No microphone or account.</small></span><Icon name="arrow" /></button>
     <h2>Open incidents</h2>
     <div className="scenarios">{previews.map(p => <article key={p.incident} className="scenario">
       <p className="sev">SEV-1</p>
@@ -35,8 +38,6 @@ export function Launch({ busy, blocked, demo, onInvestigate, onDemo }: {
     </article>)}</div>
     {blocked && !busy && <p className="lead">End the voice session to start another incident.</p>}
     <div className="rows">
-      <button className="routerow" onClick={onDemo}><Icon name={demo === "Stop demo" ? "stop" : "play"} />
-        <span><b>{demo}</b><small>Scripted. No microphone or account.</small></span><Icon name="arrow" /></button>
       <a className="routerow" href="/evals"><Icon name="evals" />
         <span><b>Agent evaluations</b><small>How the assistant is tested, with traces of what it did.</small></span><Icon name="arrow" /></a>
     </div>

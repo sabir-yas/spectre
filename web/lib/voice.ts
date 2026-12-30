@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useConversation } from "@elevenlabs/react";
-import type { Action, Origin, Run } from "./api";
+import { api, ApiError, type Action, type Origin, type Run } from "./api";
+import type { Session } from "./session";
 import { simTime } from "./time";
 import { SERVICES, type Filter, type Service, type Tab, type Target } from "./ui";
 
@@ -118,6 +119,8 @@ export type Voice = {
   /** True between the user finishing a turn and the agent starting its reply. */
   awaiting: boolean;
   error: string;
+  /** Why a session cannot be started, when that is not a failure. */
+  reason?: string;
   toggle: () => void;
   stop: () => void;
   /** Background context for a live session. Does nothing without one. */
@@ -129,9 +132,12 @@ type Heard = (who: "agent" | "you", text: string) => void;
 /** The agent called a tool that does not exist, or one of ours threw. */
 type ToolError = (name: string) => void;
 
-const agentId = process.env.NEXT_PUBLIC_AGENT_ID;
+// A public agent, straight from the browser: a convenience for `next dev` only. A built site gets
+// a short-lived token from the server, or no voice at all.
+const agentId = process.env.NODE_ENV === "development" ? process.env.NEXT_PUBLIC_AGENT_ID : undefined;
 export const mocked = process.env.NEXT_PUBLIC_VOICE_MOCK === "1";
 const NO_AGENT = "No voice agent is configured.";
+const NO_TOKEN = "Voice is unavailable right now.";
 const FAILED = "Voice session failed. Check the agent configuration and microphone access.";
 
 const HINTS = {
@@ -191,9 +197,13 @@ declare global { interface Window { spectreTools?: Tools; spectreVoice?: MockCon
  * Both adapters receive tools once, when the call starts, exactly like the ElevenLabs SDK.
  * So tools must read through ToolHost and never close over render state.
  */
-function useElevenLabs(tools: Tools, heard: Heard, toolError?: ToolError): Voice {
+function useElevenLabs(tools: Tools, heard: Heard, toolError: ToolError | undefined, session: Session): Voice {
   const [error, setError] = useState("");
   const [awaiting, setAwaiting] = useState(false);
+  const [starting, setStarting] = useState(false);
+  // The granted call, its end timer, and an attempt number so a cancelled start stays cancelled.
+  const call = useRef<{ id?: string; timer?: ReturnType<typeof setTimeout>; attempt: number }>({ attempt: 0 });
+  const allowance = session.info?.voice;
   const conversation = useConversation({
     clientTools: tools,
     onMessage: ({ message, source }) => {
@@ -213,6 +223,7 @@ function useElevenLabs(tools: Tools, heard: Heard, toolError?: ToolError): Voice
     },
     onDisconnect: details => {
       setAwaiting(false);
+      settle();
       if (details.reason === "error") report(details.message, details);
     },
   });
@@ -222,15 +233,52 @@ function useElevenLabs(tools: Tools, heard: Heard, toolError?: ToolError): Voice
     console.warn("[spectre voice]", found.kind, found.detail);
     setError(current => current || found.message);
   }
+  function settle() {
+    const { id, timer } = call.current;
+    clearTimeout(timer);
+    call.current.id = undefined;
+    // Only asks the server to check with the provider; the browser's word frees nothing.
+    if (id) api.endVoiceSession(id).catch(() => {}).finally(session.refresh);
+  }
   // The SDK also flags "error" for tool failures, which are not fatal.
-  const status = conversation.status === "error" && !error ? "connected" : conversation.status;
-  const stop = () => conversation.endSession();
+  const connected = conversation.status === "error" && !error ? "connected" : conversation.status;
+  const status = starting ? "connecting" : connected;
+  const stop = () => {
+    call.current.attempt++;
+    setStarting(false);
+    conversation.endSession();
+    settle();
+  };
+  async function connect() {
+    if (!allowance?.available) {
+      if (agentId) conversation.startSession({ agentId, connectionType: "webrtc" });
+      return;
+    }
+    const attempt = ++call.current.attempt;
+    setStarting(true);
+    try {
+      // Ask for the microphone first: a refusal must not use up any of the allowance.
+      const microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
+      microphone.getTracks().forEach(track => track.stop());
+      if (attempt !== call.current.attempt) return;
+      const grant = await api.voiceSession();
+      call.current.id = grant.id;
+      if (attempt !== call.current.attempt) return settle();
+      conversation.startSession({ conversationToken: grant.token, connectionType: "webrtc" });
+      // The provider enforces the length on the agent. This only ends the call tidily.
+      call.current.timer = setTimeout(stop, (grant.max_seconds + 2) * 1000);
+    } finally {
+      if (attempt === call.current.attempt) setStarting(false);
+      session.refresh();
+    }
+  }
   return {
-    available: Boolean(agentId),
+    available: Boolean(allowance?.available || agentId),
+    reason: allowance?.reason || (agentId ? "" : NO_AGENT),
     status: error ? "error" : status,
     speaking: conversation.isSpeaking,
     awaiting,
-    error: agentId ? error : NO_AGENT,
+    error,
     stop,
     tell: text => {
       if (status !== "connected") return;
@@ -238,12 +286,14 @@ function useElevenLabs(tools: Tools, heard: Heard, toolError?: ToolError): Voice
       catch { console.warn("[spectre voice] status update not sent"); }
     },
     toggle: () => {
-      if (!agentId) return;
       if (status === "connected" || status === "connecting") return stop();
       stop(); // a failed session can linger and would make startSession a no-op
       setError("");
-      try { conversation.startSession({ agentId, connectionType: "webrtc" }); }
-      catch (thrown) { report(thrown instanceof Error ? thrown.message : String(thrown), thrown); }
+      connect().catch(thrown => {
+        // Refusals from our own server are already in words for a person.
+        if (thrown instanceof ApiError) return setError(thrown.detail || NO_TOKEN);
+        report(thrown instanceof Error ? `${thrown.name} ${thrown.message}` : String(thrown), thrown);
+      });
     },
     levels: () => {
       if (status !== "connected") return null;
@@ -254,7 +304,7 @@ function useElevenLabs(tools: Tools, heard: Heard, toolError?: ToolError): Voice
 }
 
 /** Test builds only: stands in for the SDK, driven from window.spectreVoice. */
-function useMockVoice(tools: Tools, heard: Heard, _toolError?: ToolError): Voice {
+function useMockVoice(tools: Tools, heard: Heard, _toolError: ToolError | undefined, session: Session): Voice {
   const [status, setStatus] = useState<VoiceStatus>("disconnected");
   const [speaking, setSpeaking] = useState(false);
   const [awaiting, setAwaiting] = useState(false);
@@ -268,8 +318,11 @@ function useMockVoice(tools: Tools, heard: Heard, _toolError?: ToolError): Voice
     setStatus("disconnected"); setSpeaking(false); setAwaiting(false);
   };
   useEffect(() => () => { delete window.spectreTools; delete window.spectreVoice; }, []);
+  // The double honours a used-up allowance, so tests can see what a visitor would.
+  const allowance = session.info?.voice;
   return {
-    available: true,
+    available: !(allowance?.enabled && !allowance.available),
+    reason: allowance?.enabled && !allowance.available ? allowance.reason : undefined,
     status, speaking, awaiting,
     error: status === "error" ? FAILED : "",
     stop,
