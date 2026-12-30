@@ -108,9 +108,25 @@ def test_public_minutes_per_day_and_per_month(ledger):
     reserve(ledger)
 
 
+@pytest.mark.parametrize("closed", [{"public_monthly_s": 0}, {"public_daily_s": 0}, {"public_sessions_per_day": 0},
+                                    {"public_ip_sessions_per_day": 0}])
+def test_a_public_pool_closed_by_configuration_is_by_invitation(ledger, closed):
+    cfg = replace(ON, **closed)
+    assert refused(ledger, cfg=cfg) == "invitation"
+    assert reserve(ledger, cfg, invite=invite(ledger))[1] == "reviewer"
+
+
+@pytest.mark.parametrize("closed", [{"reviewer_monthly_s": 0}, {"invite_sessions": 0}, {"monthly_s": 0}])
+def test_no_invitation_is_offered_when_reviewers_are_closed_too(ledger, closed):
+    cfg = replace(ON, public_monthly_s=0, **closed)
+    assert refused(ledger, cfg=cfg) == "closed"
+    assert refused(ledger, cfg=cfg, invite=invite(ledger)) == "closed"
+
+
 def test_pools_do_not_borrow_from_each_other(ledger):
-    cfg = replace(ON, public_monthly_s=0)
-    assert refused(ledger, cfg=cfg) == "monthly"  # the reviewers' unused minutes stay theirs
+    cfg = replace(ON, public_monthly_s=90)
+    done(ledger, reserve(ledger, cfg=cfg)[0], 90)
+    assert refused(ledger, cfg=cfg, visitor="w", address="b") == "monthly"  # the reviewers' unused minutes stay theirs
     reserve(ledger, cfg=cfg, invite=invite(ledger))
     owner = invite(ledger, "owner", "o")
     for _ in range(3):
@@ -119,7 +135,7 @@ def test_pools_do_not_borrow_from_each_other(ledger):
 
 
 def test_the_total_binds_even_when_a_pool_has_room(ledger):
-    cfg = replace(ON, monthly_s=100)
+    cfg = replace(ON, monthly_s=200)  # room for one reviewer call, until the public one
     done(ledger, reserve(ledger, cfg=cfg)[0], 90)
     assert refused(ledger, cfg=cfg, invite=invite(ledger)) == "monthly"
 
@@ -217,6 +233,16 @@ def test_by_default_voice_is_off_and_nothing_is_contacted(tmp_path):
         "available": False, "enabled": False, "reason": "Live voice is switched off.", "max_seconds": 0, "sessions_left": 0}}
     assert client.post("/voice/sessions").status_code == 409
     assert not provider.seen
+
+
+def test_a_visitor_is_told_when_voice_is_by_invitation(tmp_path):
+    _, provider, browser, _, _ = service(tmp_path, cfg=replace(ON, public_monthly_s=0))
+    client = browser()
+    assert ready(client)["voice"] == {"available": False, "enabled": True, "max_seconds": 0, "sessions_left": 0,
+                                      "reason": "Live voice is currently available by invitation."}
+    refusal = client.post("/voice/sessions")
+    assert refusal.status_code == 409 and refusal.json()["detail"] == "Live voice is currently available by invitation."
+    assert not any(r.url.path.endswith("/token") for r in provider.seen)
 
 
 def test_a_session_is_reserved_before_a_token_is_fetched(tmp_path):

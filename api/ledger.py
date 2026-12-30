@@ -32,7 +32,20 @@ REASONS = {
     "monthly": "This month's live voice time is used up.",
     "invite": "This invitation's voice time is used up.",
     "busy": "All voice lines are in use. Try again in a few minutes.",
+    "invitation": "Live voice is currently available by invitation.",
+    "closed": "Live voice is not open at the moment.",
 }
+
+
+def _offered(cfg: Voice, pool: str) -> bool:
+    """Whether the settings leave room for even one call from this pool, whatever has been used."""
+    if pool == "public":
+        return (min(cfg.monthly_s, cfg.public_monthly_s, cfg.public_daily_s) >= cfg.public_session_s
+                and min(cfg.public_sessions_per_day, cfg.public_ip_sessions_per_day) > 0)
+    if pool == "reviewer":
+        return (min(cfg.monthly_s, cfg.reviewer_monthly_s, cfg.invite_s) >= cfg.reviewer_session_s
+                and cfg.invite_sessions > 0)
+    return min(cfg.monthly_s, cfg.owner_monthly_s) >= cfg.reviewer_session_s
 
 
 class Denied(Exception):
@@ -160,6 +173,8 @@ class Ledger:
         if not cfg.enabled or (off and off[0]):
             raise Denied("off")
         pool = invite.kind if invite else "public"
+        if not _offered(cfg, pool):  # switched off by configuration: not the same as used up
+            raise Denied("invitation" if pool == "public" and _offered(cfg, "reviewer") else "closed")
         length = cfg.reviewer_session_s if invite else cfg.public_session_s
         monthly = {"public": cfg.public_monthly_s, "reviewer": cfg.reviewer_monthly_s,
                    "owner": cfg.owner_monthly_s}[pool]

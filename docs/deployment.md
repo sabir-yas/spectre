@@ -133,8 +133,8 @@ Each stage is the server's `spectre/.env`, applied with
 
 The gates are in [phase-b.md](phase-b.md). Public and reviewer voice are switched separately, by setting
 `SPECTRE_VOICE_PUBLIC_MONTHLY_MINUTES` or `SPECTRE_VOICE_REVIEWER_MONTHLY_MINUTES` to 0; `voice off` stops all
-voice at once without a restart. At stage 2 an uninvited visitor is told this month's voice time is used up,
-which is not the real reason.
+voice at once without a restart. At stage 2 an uninvited visitor is told that live voice is currently
+available by invitation.
 
 Before stage 2, restore the reviewer agent to 180 s, 1 concurrent call and 4 calls a day. That concurrency
 limit means one reviewer or owner call at a time.
