@@ -46,7 +46,8 @@ synthetic data, and the whole walkthrough works with no microphone and no Eleven
 | Web | Next.js 16, React 19, TypeScript, hand-written SVG charts and CSS |
 | Voice | ElevenLabs Agents (`@elevenlabs/react`) with client tools |
 | Tests | pytest, Playwright |
-| State | In memory; evaluation traces as local JSON |
+| State | Runs in memory; quotas and invitations in SQLite; evaluation traces as local JSON |
+| Production | Docker Compose, Caddy serving a static export; AWS Lightsail Terraform (not deployed) |
 
 ## Architecture
 
@@ -144,29 +145,39 @@ never mixed. **No reliability figure for a live agent is published here.** See
 - The agent has no way to approve: no such tool exists, and tool results omit the proposal ID.
 - Approve and cancel require the current proposal ID, so a stale tab or late click is refused, and exactly
   one of several concurrent approvals wins.
-- **This is not authorization.** There is no authentication: anyone holding a run ID can call the API, and
-  the `origin` label on an action is claimed by the client.
+- A run answers only to the browser that started it (a signed, `SameSite=Strict` cookie), so knowing its ID
+  is not enough.
+- There are no accounts, and the `origin` label on an action is claimed by the client: approval protects the
+  sandbox against the agent, not against its own visitor.
 
 ## Performance
 
-Measured 2026-12-29 on one laptop (Core Ultra 7 155U), production build, API and headless browser on the
-same machine. Advisory, not a capacity claim. Method and caveats: [docs/performance.md](docs/performance.md).
+Measured 2026-12-29 on one laptop (Core Ultra 7 155U). Advisory, not a capacity claim. Method and caveats:
+[docs/performance.md](docs/performance.md).
 
 | Measure | Result |
 | --- | --- |
-| Simulation tick, incident 1 | p95 0.16 ms (n=3600) |
-| Server send to paint | p50 13 ms, p95 21 ms (n=101) |
-| Reconnect after network returns | p95 2.4 s (n=20) |
+| Simulation tick, incident 1 | p95 0.21 ms (n=3600) |
+| Server send to paint | p50 19 ms, p95 32 ms (n=100) |
+| Reconnect after network returns | p95 2.6 s (n=20) |
 | Replay divergence | 0 of 500 scripted runs |
-| Clock tick with 100 live runs | p95 37 ms, max 427 ms: a known limit |
+| 50 watched runs, API in Docker limited to 0.2 CPU | 0 failures, peak 107 MiB, update gap p95 565 ms of 400 ms |
 
 ## Run it locally
 
-Requires Python 3.13, [uv](https://docs.astral.sh/uv/) and Node 24.
+With Docker, the production build, and nothing to sign up for:
 
 ```bash
 git clone https://github.com/sabir-yas/spectre.git
 cd spectre
+docker compose up --build      # http://localhost:8088
+```
+
+For development, or to use the evaluation workspace:
+
+Requires Python 3.13, [uv](https://docs.astral.sh/uv/) and Node 24. From the clone:
+
+```bash
 uv venv --python 3.13
 uv pip install -r api/requirements.txt
 npm ci --prefix web
@@ -201,6 +212,9 @@ Create a public ElevenLabs agent as described in [docs/voice-setup.md](docs/voic
 tool schemas, system prompt, test script), then copy `web/.env.example` to `web/.env.local`, set
 `NEXT_PUBLIC_AGENT_ID`, restart, and open http://spectre.localhost:3000. **Voice sessions use paid credits.**
 
+That direct public agent works only in `next dev`. A built site gets voice only from the server, which
+issues short-lived tokens within a budget: see [Live voice](docs/deployment.md#live-voice).
+
 ## Testing
 
 ```bash
@@ -214,21 +228,24 @@ the same events, reconnect, accessibility checks and screenshot comparisons (Win
 CI). The voice SDK is mocked, so **no test makes a paid call**, and a real call still needs checking by
 hand. `npm run perf --prefix web` prints the figures above.
 
-## Security
+## Security and hosting
 
-- Never put an ElevenLabs API key in this app; it needs only a public agent ID.
-- A public agent ID lets anyone on an allowed origin spend your credits. Set call limits and disable the
-  agent after testing.
-- Recorded sessions contain what you said. They stay in `evals/`, which Git ignores; identifiers and
-  token-like strings are scrubbed, but read a trace before sharing it.
+[docs/deployment.md](docs/deployment.md) covers cost, setup, limits, what can still cost money, and
+teardown. In short:
+
+- Visitors need no account. Runs are owned, bounded and expire; writes are origin-checked and rate limited.
+- Live voice is off by default. When on, the API key stays on the server, time is reserved before a token is
+  issued, and monthly limits are kept per pool and in total. Recruiters get revocable invitation links.
+- Production serves only the curated synthetic evaluation examples. Recording and review are local, need
+  `SPECTRE_EVAL=1`, and have no authentication: never expose them.
 - Logs reach the model as tool output. Only the prompt tells it they are untrusted.
-- Run it on your own machine only. It is not safe to host as it is.
 
 ## Known limitations
 
-- No authentication, ownership, rate limiting or expiry
+- Not deployed yet, and the server-issued voice path has only met a stand-in for ElevenLabs
+- Whether a conversation token can be reused is undocumented; it decides how firm the voice budget is
+- A determined visitor with several addresses can use up public voice or crowd the sandbox
 - Runs live in one process's memory and are lost on restart
-- A clock tick over 100 runs can stall the event loop
 - Two hand-tuned scenarios, which an agent could learn
 - Response latency to speech is not measured: nothing reports when you stop speaking
 - The WebRTC SDK exposes no playback alignment, so the approval highlight timing is a heuristic

@@ -153,16 +153,41 @@ The system map and horizontal timeline come from the denser prototype; its botto
 because the transcript needs the height. The list's previews are generated from the simulation into a
 committed file, so showing them creates no run; a test fails if the two drift.
 
+## 27. A run belongs to a browser, without accounts
+A server-signed random ID in an `HttpOnly`, `SameSite=Strict` cookie. Every run route and the stream check
+it, and someone else's run is indistinguishable from a missing one. Recruiters meet no login wall. The
+cost: clearing cookies abandons your runs, and a shared address shares rate limits.
+
+## 28. The clock moves only what someone is watching
+A run advances while a stream is open and otherwise waits until it expires (10 minutes idle, 30 at most).
+Together with cloning a simulated history instead of re-simulating it, this took run creation from about
+a median 19 ms to 0.02 ms (30 runs each) and keeps idle runs free. An unwatched run does not progress in the background.
+
+## 29. Voice time is reserved, then corrected
+The whole session is spent in one SQLite transaction before a token is requested, so concurrent requests
+cannot share the last minute. The provider's figure replaces it later; the browser's word never does.
+Unused reservations stay spent, which favours the budget over the visitor. When the server cannot read the
+provider's records, or sees a call it did not issue, it stops issuing rather than guessing.
+
+## 30. Static files and one origin in production
+Caddy serves a static export and proxies `/api`, so there is no Node process on a 1 GB server, no CORS, and
+a first-party cookie. The price is that Next cannot set headers: the content security policy is generated
+after the build from the hashes of its inline scripts.
+
+## 31. Public evaluation is a separate, read-only router
+It builds the fixtures in memory and cannot import the module that reads recordings, which is a stronger
+guarantee than filtering one router by environment.
+
 ## Known weaknesses, by priority
 | Weakness | Planned with |
 | --- | --- |
-| No authentication, ownership or rate limits (pause and resume included); origin is unverified | Before hosting |
-| Runs live in one process; only the newest 100 are kept, with no TTL or quota | Before hosting |
-| A clock tick over 100 runs can stall the event loop (see performance.md) | Before hosting |
-| Public agent ID lets anyone spend credits | Before hosting (private agent, short-lived sessions, budget) |
+| Token lifetime and reuse are undocumented; a reused token would spend outside the ledger until noticed | First live call (deployment.md) |
+| Public voice can be used up by someone with several addresses; only a challenge would stop that | If it happens |
+| The approve route cannot tell a click from a script holding the visitor's cookie; it guards against the agent | Accepted for a sandbox |
+| Runs live in one process and are lost on restart | Later |
 | The real ElevenLabs path is only checked by hand; tests use a mock | Manual check (voice-setup.md) |
-| Evaluation endpoints are unauthenticated; keep `SPECTRE_EVAL` off on any shared host | Before hosting |
+| Evaluation recording has no authentication; production refuses to start with it on | Local use only |
 | Fixtures test the scorer only; no live evaluation has been recorded yet | Manual check |
 | Two hand-tuned scenarios; an agent could learn them | Later |
-| Logs reach the model as tool output; only the prompt says they are untrusted (one eval case) | Before hosting |
+| Logs reach the model as tool output; only the prompt says they are untrusted (one eval case) | Later |
 | Screenshot baselines exist for Windows only; CI skips those specs | Later |

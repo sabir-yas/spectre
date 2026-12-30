@@ -9,14 +9,36 @@ Node 24, headless Chromium, production Next build, API and browser on the same m
 ## Results
 | Measure | Target | Measured |
 | --- | --- | --- |
-| Tick, incident 1 (engine, validation, fold) | p95 < 5 ms | p50 0.062, p95 0.159, max 3.3 ms (n=3600) |
-| Tick, incident 2 | p95 < 5 ms | p50 0.046, p95 0.097, max 1.2 ms (n=3600) |
-| Event to paint, full dashboard | p95 < 100 ms | p50 13, p95 21, max 26 ms (n=101), see below |
-| Reconnect once the network returns | < 3 s | p50 1.40, p95 2.43, max 2.43 s (n=20) |
+| Tick, incident 1 (engine, validation, fold) | p95 < 5 ms | p50 0.068, p95 0.207, max 13.2 ms (n=3600) |
+| Tick, incident 2 | p95 < 5 ms | p50 0.065, p95 0.208, max 3.6 ms (n=3600) |
+| Event to paint, full dashboard | p95 < 100 ms | p50 19, p95 32, max 48 ms (n=100), see below |
+| Reconnect once the network returns | < 3 s | p50 1.47, p95 2.58, max 2.58 s (n=20) |
 | Duplicate event applications | 0 | 0 in tests that overlap and triple deliveries |
 | Replay divergence, both incidents | 0 | 0 of 500 scripted runs |
-| Clock tick with 100 live runs | none | p50 14.0, p95 36.5, max 427 ms (n=200) |
-| Score all 16 fixture traces | none | p50 0.33, p95 0.63 ms (n=100) |
+| Clock tick, 10 watched runs | none | p50 0.8, p95 6.8, max 17 ms (n=500) |
+| Clock tick, 25 watched runs | none | p50 2.6, p95 7.1, max 24 ms (n=500) |
+| Clock tick, 100 watched runs | none | p50 11.9, p95 26.5, max 260 ms (n=500) |
+| Create a run | none | under 0.1 ms p95 once the history template exists |
+| Score all 16 fixture traces | none | p50 0.44, p95 3.3 ms (n=100) |
+
+## Load on the production containers
+`deploy/loadtest.py`: N visitors each create a run and watch it for 45 s through Caddy, asking for a full
+snapshot every 5 s, against `compose.yaml` plus `deploy/compose.load.yaml` on Docker Desktop (14 logical
+CPUs). The second set limits the API container to 0.2 CPU as a rough stand-in for a small burstable server;
+it is not a measurement of Lightsail. A run ticks every 400 ms. No run failed at any level.
+
+| Watched runs | API peak memory | Caddy peak | Gap between updates, p95 / max | Full snapshot, p95 |
+| --- | --- | --- | --- | --- |
+| 10 | 54 MiB | 29 MiB | 422 / 455 ms | 144 ms |
+| 25 | 75 MiB | 44 MiB | 427 / 464 ms | 244 ms |
+| 50 | 107 MiB | 59 MiB | 452 / 574 ms | 404 ms |
+| 10, 0.2 CPU | 55 MiB | 30 MiB | 423 / 483 ms | 346 ms |
+| 25, 0.2 CPU | 77 MiB | 45 MiB | 471 / 610 ms | 560 ms |
+| 50, 0.2 CPU | 107 MiB | 61 MiB | 565 / 1100 ms | 1007 ms |
+
+Both containers together stayed under 180 MiB, well inside 1 GB, and received about 2.4 KiB/s per watcher.
+The snapshot figures are bursts, because every simulated visitor asks at once: one request alone takes 6 ms
+(median of 40) and compresses from 118 KB to 4 KB.
 
 ## Method and limits
 - **Tick:** `perf_counter` around one `advance()`, over 3600 ticks of one run.
@@ -24,8 +46,8 @@ Node 24, headless Chromium, production Next build, API and browser on the same m
   out the up to 20 ms a new event waits for the socket to poll, so add that for tick-to-paint.
 - **Reconnect:** Playwright closes and refuses the socket for 3 to 4.8 s, then times from allowing it
   until the page shows Live. It does not cover a real network adapter dropping.
-- **Sizes:** a snapshot is about 147 KB (300 samples, 200 log lines); a mean event is 320 bytes. A mean
+- **Sizes:** a snapshot is up to about 147 KB (300 samples, 200 log lines); a mean event is 320 bytes. A mean
   fixture trace is 1.6 KB; a recorded session is capped at 512 KB, and 200 are kept.
 - **Not measured:** loading the workspace with many stored sessions. It reads and scores every file.
-- **100 runs:** ticking is synchronous on the event loop, so the worst case stalls every socket.
-  Fine for a local demo; before hosting, tick only watched runs or move ticking off the loop.
+- **Garbage collection:** the long pauses at 100 runs are mostly the collector. Startup objects are
+  frozen out of it, and production allows 50 runs.
