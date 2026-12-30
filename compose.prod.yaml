@@ -1,0 +1,11 @@
+# On the server: docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build
+# Needs SPECTRE_DOMAIN in .env, with DNS already pointing at the server.
+services:
+  api:
+    environment:
+      SPECTRE_ORIGIN: https://${SPECTRE_DOMAIN:?set SPECTRE_DOMAIN}
+  web:
+    ports: !override ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SPECTRE_SITE: ${SPECTRE_DOMAIN:?set SPECTRE_DOMAIN}
+    volumes: ["caddy:/data"]

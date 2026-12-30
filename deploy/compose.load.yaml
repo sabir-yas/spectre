@@ -1,0 +1,9 @@
+# Load testing only: one machine plays many visitors, so the per-address and rate limits are lifted.
+# Set SPECTRE_CPUS to imitate a small server.
+services:
+  api:
+    cpus: ${SPECTRE_CPUS:-0}
+    environment:
+      SPECTRE_RATE_LIMITS: "off"
+      SPECTRE_MAX_RUNS: "200"
+      SPECTRE_RUNS_PER_ADDRESS: "200"

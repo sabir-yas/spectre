@@ -1,0 +1,16 @@
+# Nothing secret, private or local belongs in an image.
+.git
+.venv
+.data
+evals
+**/.env*
+**/node_modules
+**/.next*
+**/out
+**/__pycache__
+**/.pytest_cache
+**/test-results*
+**/playwright-report
+**/*.tsbuildinfo
+api/test_*.py
+api/conftest.py
