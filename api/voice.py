@@ -102,10 +102,12 @@ def reconcile(config: Config, ledger: Ledger, provider: ElevenLabs) -> None:
             if grew_from is not None:
                 _check_overrun(ledger, seconds, grew_from)
             if not known:
-                started = float(item.get("start_time_unix_secs") or month.timestamp())
+                # An unknown start is treated as now: it must not slip under "before this ledger".
+                started = float(item.get("start_time_unix_secs") or ledger.clock())
                 ledger.external(item["conversation_id"], seconds, started)
                 log.warning("counted a conversation this server did not issue")
-                if started >= ledger.born():
+                # Nothing spoken, nothing spent: a token request that timed out could leave such a record.
+                if seconds > 0 and started >= ledger.born():
                     ledger.switch(False, "a conversation appeared that this server did not issue")
     if failed:
         raise failed
@@ -207,9 +209,9 @@ def router(config: Config, ledger: Ledger, visitors: Visitors, limiter: Limiter,
         sid = visitors.read(request.cookies)
         if not sid:
             raise HTTPException(401, "Reload the page and try again.")
-        invite = ledger.invite_of(sid)
         if cfg.enabled and not reconciler.healthy():
             raise HTTPException(503, UNCHECKED)
+        invite = ledger.invite_of(sid)  # after the check above, which can take seconds: revocation counts
         try:
             call, pool, seconds = ledger.reserve(cfg, sid, address, invite)
         except Denied as denied:

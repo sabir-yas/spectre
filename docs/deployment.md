@@ -45,7 +45,8 @@ A domain name is extra and not priced here. Automatic HTTPS needs one (a free su
 
 A visitor watching a live run receives about 2.4 KiB/s before compression (measured, see
 [performance.md](performance.md)), so ten minutes is under 2 MB and the allowance covers several hundred
-thousand such visits.
+thousand such visits. **That is an estimate for honest visitors: nothing caps what someone downloading in a
+loop can pull** (static files are not rate limited). See the accepted risks in [phase-b.md](phase-b.md).
 
 ### Credits and free tier
 
@@ -71,28 +72,8 @@ Off unless `SPECTRE_VOICE_ENABLED=true`. Examples: [Creator](../deploy/creator.e
 [Starter](../deploy/starter.env.example), [demo only](../deploy/demo.env.example). Do not assume a free or
 discounted subscription renews.
 
-### ElevenLabs setup (dashboard, by hand)
-
-Make two agents from the development one ([voice-setup.md](voice-setup.md) has its prompt and tools),
-called here public and reviewer:
-
-| Setting | Public | Reviewer |
-| --- | --- | --- |
-| Authentication | **on** | **on** |
-| Max conversation duration | 90 s | 180 s |
-| Concurrent calls limit | 1 | 1 |
-| Daily call limit | 3 | 4 |
-| Bursting | off | off |
-| Call queueing | off | off |
-| Client overrides (all of them) | off | off |
-
-Then:
-
-- An API key used by nothing else, restricted to the conversational AI permissions needed to issue
-  conversation tokens and read conversations, with its own credit quota and, once the server has its fixed
-  IP, an IP allowlist.
-- Automatic top-up **off**. Set a spend cap if your account offers one.
-- Put the key and agent IDs in the server's `.env` (`chmod 600`). They never reach the browser.
+Setting up the two agents and the key, and testing them before anyone is invited, is in
+[phase-b.md](phase-b.md).
 
 ### Who enforces what
 
@@ -119,8 +100,9 @@ The minute caps cover calls made as intended. They depend on facts that are **no
 ElevenLabs and must be checked with real calls:
 
 - How long a conversation token lives, and whether it can start more than one conversation. If it can be
-  reused, a visitor can spend outside the ledger. Voice switches itself off at the next check (about two
-  minutes), which stops new tokens but cannot revoke one already issued: disable the agent in the dashboard.
+  reused, a visitor can spend outside the ledger. Voice switches itself off once the call has ended, ElevenLabs
+  has processed it and the next check has run (up to two minutes later). That stops new tokens but cannot
+  revoke one already issued: disable the agent in the dashboard.
   Until then the bound is the agents' daily call limits and the key's quota.
 - Whether the key's credit quota applies to conversations started with a token.
 - Whether max duration cuts a call exactly.
@@ -132,18 +114,6 @@ Also outside the minute budget: language model charges, your own tests on these 
 
 Public voice can be **used up** by a determined visitor with several network addresses, without costing
 more than the caps. The guided demo and reviewer access are unaffected.
-
-### First calls, before inviting anyone
-
-1. `invite --owner`, open the link, make one call. It should appear in `voice status` with its real length, with the
-   switch still on: if it reads as a conversation the server did not issue, the IDs do not match as assumed.
-2. Let a call run past 90 s with the browser timer not in your way (or check the dashboard): it must end.
-3. Start a second conversation with a used token, during and after the first. Both should fail.
-4. Note how long an unused token stays usable.
-5. Confirm the restricted key can read conversations: otherwise voice stays paused.
-
-If 3 fails, keep public voice off (`SPECTRE_VOICE_PUBLIC_MONTHLY_MINUTES=0`) unless the agent's daily limit
-alone is a spend you accept.
 
 ## Deploy
 

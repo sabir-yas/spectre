@@ -69,7 +69,7 @@ def create_app(config: Config, provider: voice.ElevenLabs | None = None) -> Fast
 
     hidden = {"docs_url": None, "redoc_url": None, "openapi_url": None} if config.production else {}
     app = FastAPI(title="Spectre sandbox", lifespan=lifespan, **hidden)
-    app.state.store, app.state.ledger = store, ledger
+    app.state.store, app.state.ledger, app.state.reconciler = store, ledger, reconciler
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -79,7 +79,7 @@ def create_app(config: Config, provider: voice.ElevenLabs | None = None) -> Fast
             if origin not in config.origins if origin else config.production:
                 return JSONResponse({"detail": "Origin not allowed"}, status_code=403)
         try:
-            limiter.check(f"all {visitors.address(request)}", 600)
+            limiter.check(f"all {visitors.address(request)}", 120)
         except HTTPException as error:
             return JSONResponse({"detail": error.detail}, status_code=429, headers=error.headers)
         response = await call_next(request)

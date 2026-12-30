@@ -6,6 +6,7 @@
 Reports how regularly stream messages arrive, request latency and, via `docker stats`, memory and CPU."""
 import asyncio
 import json
+import os
 import re
 import subprocess
 import sys
@@ -17,7 +18,8 @@ from websockets.asyncio.client import connect
 
 # Not "localhost": on Windows, trying ::1 first adds about 200 ms to every new connection.
 BASE = "http://127.0.0.1:8088"
-SECONDS = 45
+# Long enough (600) and every run fills its event log: the memory figure that matters.
+SECONDS = int(os.environ.get("SPECTRE_LOAD_SECONDS", 45))
 
 
 def spread(name, values, unit="ms"):

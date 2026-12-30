@@ -367,6 +367,57 @@ def test_a_token_without_a_conversation_is_not_handed_out(tmp_path):
     assert app.state.ledger.usage() == []
 
 
+def test_a_stranger_with_no_start_time_still_switches_voice_off(tmp_path):
+    app, provider, _, config, client = service(tmp_path)
+    provider.calls["x"] = {"status": "done", "call_duration_secs": 80, "agent": "public",
+                           "start_time_unix_secs": None}
+    voice.reconcile(config, app.state.ledger, client)
+    assert app.state.ledger.switched_off()
+
+
+def test_a_record_of_nothing_spoken_does_not_switch_voice_off(tmp_path):
+    app, provider, _, config, client = service(tmp_path)
+    provider.finished("x", 0, status="failed")
+    voice.reconcile(config, app.state.ledger, client)
+    assert not app.state.ledger.switched_off()
+
+
+@pytest.mark.parametrize("age", [0, 3 * 86400])  # still being looked up, and given up on
+def test_a_listed_overrun_counts_even_while_the_call_is_open(tmp_path, age):
+    clock = Clock()
+    clock.now = time() - age  # so that "later" is now, and this month
+    ledger, provider = Ledger(tmp_path / "spectre.db", clock=clock), Provider()
+
+    def lookups_fail(request):
+        if request.url.path.endswith("/conversations/c1"):
+            return httpx.Response(404)
+        return provider(request)
+
+    call, _, _ = reserve(ledger)
+    ledger.attach(call, "c1")
+    clock.now += age
+    provider.finished("c1", 3000)
+    voice.reconcile(Config(voice=ON), ledger, voice.ElevenLabs("test-key", httpx.MockTransport(lookups_fail)))
+    assert ledger.switched_off() and ledger.usage()[0][2] == 3000
+
+
+def test_revoking_while_usage_is_being_checked_takes_effect(tmp_path):
+    app, provider, browser, _, _ = service(tmp_path)
+    ledger = app.state.ledger
+    client = browser()
+    client.post("/invite", json={"token": ledger.invite("reviewer", 30)})
+    seen = []
+
+    def healthy():
+        ledger.revoke(1)
+        seen.append(True)
+        return True
+
+    app.state.reconciler.healthy = healthy
+    assert client.post("/voice/sessions").status_code == 201 and seen
+    assert provider.seen[-1].url.params["agent_id"] == "public"
+
+
 def test_the_admin_command_invites_and_switches_off(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("SPECTRE_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("SPECTRE_ORIGIN", "https://spectre.example")

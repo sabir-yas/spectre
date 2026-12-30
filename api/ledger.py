@@ -224,15 +224,15 @@ class Ledger:
             return bool(db.execute("SELECT 1 FROM calls WHERE id=? AND visitor=?", (call, visitor)).fetchone())
 
     def observe(self, conversation_id: str, seconds: int) -> tuple[bool, int | None]:
-        """(do we know it, the reservation if a settled figure just grew). A conversation that
-        carries on after being counted is counted again at its new length."""
+        """(do we know it, the reservation if what we count just grew). A conversation longer than
+        what is counted, settled or still open, is counted at its new length."""
         with self._tx() as db:
-            row = db.execute("SELECT seconds, actual, ended FROM calls WHERE conversation_id=?",
+            row = db.execute("SELECT seconds, actual FROM calls WHERE conversation_id=?",
                              (conversation_id,)).fetchone()
             if not row:
                 return False, None
-            reserved, actual, ended = row
-            if not ended or seconds <= actual:
+            reserved, actual = row
+            if seconds <= (reserved if actual is None else actual):  # open or settled, never downwards
                 return True, None
             db.execute("UPDATE calls SET actual=? WHERE conversation_id=?", (seconds, conversation_id))
             return True, reserved
