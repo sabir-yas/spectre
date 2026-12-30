@@ -46,7 +46,7 @@ A domain name is extra and not priced here. Automatic HTTPS needs one (a free su
 A visitor watching a live run receives about 2.4 KiB/s before compression (measured, see
 [performance.md](performance.md)), so ten minutes is under 2 MB and the allowance covers several hundred
 thousand such visits. **That is an estimate for honest visitors: nothing caps what someone downloading in a
-loop can pull** (static files are not rate limited). See the accepted risks in [phase-b.md](phase-b.md).
+loop can pull** (static files are not rate limited). A server rate cap that prevents it is in [phase-b.md](phase-b.md).
 
 ### Credits and free tier
 
@@ -100,10 +100,9 @@ The minute caps cover calls made as intended. They depend on facts that are **no
 ElevenLabs and must be checked with real calls:
 
 - How long a conversation token lives, and whether it can start more than one conversation. If it can be
-  reused, a visitor can spend outside the ledger. Voice switches itself off once the call has ended, ElevenLabs
-  has processed it and the next check has run (up to two minutes later). That stops new tokens but cannot
-  revoke one already issued: disable the agent in the dashboard.
-  Until then the bound is the agents' daily call limits and the key's quota.
+  reused, a visitor can spend outside the ledger. If the second call gets a new conversation ID, voice switches
+  itself off after it ends and is processed; if it gets the same ID, the server may never see it. Test this
+  before opening public voice: [phase-b.md](phase-b.md).
 - Whether the key's credit quota applies to conversations started with a token.
 - Whether max duration cuts a call exactly.
 
