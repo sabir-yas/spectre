@@ -234,7 +234,11 @@ hand. `npm run perf --prefix web` prints the figures above.
 - The WebRTC SDK exposes no playback alignment, so the approval highlight timing is a heuristic
 - Screenshot baselines exist for Windows only
 
-Developed with AI assistance (Claude Code).
+## Development approach
+
+Spectre was developed using an AI-assisted engineering workflow with Claude Code and OpenAI Codex. The
+development process included iterative architecture reviews, live voice testing, regression testing and
+performance benchmarking.
 
 ## License
 
