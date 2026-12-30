@@ -21,7 +21,7 @@ class Voice:
     public_session_s: int = 90
     reviewer_session_s: int = 180
     public_sessions_per_day: int = 1
-    public_ip_sessions_per_day: int = 3
+    public_ip_sessions_per_day: int = 1
     public_daily_s: int = 5 * 60
     monthly_s: int = 60 * 60
     public_monthly_s: int = 20 * 60
@@ -42,7 +42,7 @@ class Config:
     manual_clock: bool = False  # tests only
     evaluation: bool = False  # recording and review; never in production
     rate_limits: bool = False
-    max_runs: int = 10
+    max_runs: int = 50  # load-tested; far above one address's share
     runs_per_visitor: int = 2
     runs_per_address: int = 4
     run_idle_s: int = 600

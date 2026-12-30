@@ -13,6 +13,7 @@ from time import time
 from .config import Voice
 
 JOIN_GRACE_S = 30  # a call holds its slot this long past its maximum, unless the provider says it ended
+GIVE_UP_S = 2 * 86400  # after this an unconfirmed call is left as reserved
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value BLOB);
@@ -65,6 +66,8 @@ class Ledger:
             db.executescript(SCHEMA)
         finally:
             db.close()
+        with self._tx() as db:
+            db.execute("INSERT OR IGNORE INTO meta VALUES ('born', ?)", (self.clock(),))
 
     @contextmanager
     def _tx(self):
@@ -81,6 +84,11 @@ class Ledger:
             db.close()
 
     # Secret and switch
+
+    def born(self) -> float:
+        """When this ledger started keeping count."""
+        with self._tx() as db:
+            return db.execute("SELECT value FROM meta WHERE key='born'").fetchone()[0]
 
     def secret(self) -> bytes:
         with self._tx() as db:
@@ -203,16 +211,31 @@ class Ledger:
     def open_calls(self) -> list[tuple[str, str, int]]:
         """(call, conversation, reserved seconds) still waiting for the provider's account."""
         with self._tx() as db:
-            return db.execute("SELECT id, conversation_id, seconds FROM calls "
-                              "WHERE ended=0 AND conversation_id IS NOT NULL").fetchall()
+            return db.execute("SELECT id, conversation_id, seconds FROM calls WHERE ended=0 "
+                              "AND conversation_id IS NOT NULL AND created > ?", (self.clock() - GIVE_UP_S,)).fetchall()
+
+    def open_call(self, call: str) -> tuple[str, int] | None:
+        with self._tx() as db:
+            return db.execute("SELECT conversation_id, seconds FROM calls WHERE id=? AND ended=0 "
+                              "AND conversation_id IS NOT NULL", (call,)).fetchone()
 
     def owns_call(self, call: str, visitor: str) -> bool:
         with self._tx() as db:
             return bool(db.execute("SELECT 1 FROM calls WHERE id=? AND visitor=?", (call, visitor)).fetchone())
 
-    def knows(self, conversation_id: str) -> bool:
+    def observe(self, conversation_id: str, seconds: int) -> tuple[bool, int | None]:
+        """(do we know it, the reservation if a settled figure just grew). A conversation that
+        carries on after being counted is counted again at its new length."""
         with self._tx() as db:
-            return bool(db.execute("SELECT 1 FROM calls WHERE conversation_id=?", (conversation_id,)).fetchone())
+            row = db.execute("SELECT seconds, actual, ended FROM calls WHERE conversation_id=?",
+                             (conversation_id,)).fetchone()
+            if not row:
+                return False, None
+            reserved, actual, ended = row
+            if not ended or seconds <= actual:
+                return True, None
+            db.execute("UPDATE calls SET actual=? WHERE conversation_id=?", (seconds, conversation_id))
+            return True, reserved
 
     def settle(self, call: str, seconds: int, credits: float | None) -> None:
         with self._tx() as db:

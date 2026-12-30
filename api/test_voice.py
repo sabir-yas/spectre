@@ -87,8 +87,7 @@ def test_one_public_session_per_browser_per_day(ledger):
 
 
 def test_new_cookies_do_not_help_past_the_address_limit(ledger):
-    for n in range(3):
-        done(ledger, reserve(ledger, visitor=f"v{n}")[0], 1)
+    done(ledger, reserve(ledger, visitor="first")[0], 1)
     assert refused(ledger, visitor="new") == "visitor"
     reserve(ledger, visitor="new", address="elsewhere")
 
@@ -230,7 +229,7 @@ def test_a_session_is_reserved_before_a_token_is_fetched(tmp_path):
     assert provider.seen[-1].url.params["agent_id"] == "public"
     assert "test-key" not in str(grant)
     assert ready(client)["voice"]["available"] is False
-    assert client.post("/voice/sessions").status_code == 409 and len(provider.seen) == 1
+    assert client.post("/voice/sessions").status_code == 409 and sum(r.url.path.endswith("/token") for r in provider.seen) == 1
 
 
 def test_a_failed_token_request_costs_nothing(tmp_path):
@@ -254,7 +253,7 @@ def test_no_database_means_no_voice(tmp_path, monkeypatch):
 
     monkeypatch.setattr(app.state.ledger, "_tx", broken)
     assert client.post("/voice/sessions").status_code == 500
-    assert not provider.seen
+    assert sum(r.url.path.endswith("/token") for r in provider.seen) == 0
 
 
 def test_an_invitation_link_opens_reviewer_access(tmp_path):
@@ -294,13 +293,78 @@ def test_reconciliation_counts_strangers_and_stops_on_an_overrun(tmp_path):
     provider.finished("elsewhere", 40, agent="reviewer")
     provider.finished("still-going", 40, status="in-progress")
     voice.reconcile(config, ledger, client)
-    voice.reconcile(config, ledger, client)  # counted once
+    assert "did not issue" in ledger.switched_off()
+    ledger.switch(True)
+    voice.reconcile(config, ledger, client)  # counted once, and already seen does not switch off again
     assert {pool: seconds for pool, _, seconds, _ in ledger.usage()} == {"public": 90, "external": 120}
     assert not ledger.switched_off()
     provider.finished("c1", 600)
     voice.reconcile(config, ledger, client)
     assert "exceeded" in ledger.switched_off()
     assert ready(browser())["voice"]["reason"] == "Live voice is switched off."
+
+
+def test_voice_is_refused_while_usage_cannot_be_read(tmp_path):
+    _, provider, browser, _, _ = service(tmp_path)
+    provider.fail = True
+    client = browser()
+    assert ready(client)["voice"] == {"available": False, "enabled": True, "reason": voice.UNCHECKED,
+                                      "max_seconds": 0, "sessions_left": 0}
+    assert client.post("/voice/sessions").status_code == 503
+    assert not any(r.url.path.endswith("/token") for r in provider.seen)
+
+
+def test_a_stale_reading_stops_new_calls(tmp_path):
+    ledger = Ledger(tmp_path / "spectre.db")
+    provider, clock = Provider(), Clock()
+    reconciler = voice.Reconciler(Config(voice=ON), ledger,
+                                  voice.ElevenLabs("test-key", httpx.MockTransport(provider)), clock=clock)
+    assert reconciler.healthy()
+    provider.fail = True
+    clock.now += 500
+    assert reconciler.healthy()  # recent enough
+    clock.now += 200
+    assert not reconciler.healthy()
+
+
+def test_a_record_without_a_duration_does_not_stop_the_others(tmp_path):
+    app, provider, browser, config, client = service(tmp_path)
+    for name in ("one", "two"):
+        visitor = TestClient(app, headers={"origin": config.origins[0]}, client=(name, 1))
+        ready(visitor)
+        assert visitor.post("/voice/sessions").status_code == 201
+    provider.finished("c1", None)
+    provider.finished("c2", 12)
+    voice.reconcile(config, app.state.ledger, client)
+    assert app.state.ledger.usage()[0][1:3] == (2, 90 + 12)
+
+
+def test_a_call_that_carries_on_after_being_counted_is_counted_again(tmp_path):
+    app, provider, browser, config, client = service(tmp_path)
+    visitor = browser()
+    ready(visitor)
+    visitor.post("/voice/sessions")
+    provider.finished("c1", 5)
+    voice.reconcile(config, app.state.ledger, client)
+    provider.finished("c1", 3000)
+    voice.reconcile(config, app.state.ledger, client)
+    assert app.state.ledger.usage()[0][2] == 3000 and app.state.ledger.switched_off()
+
+
+def test_a_token_without_a_conversation_is_not_handed_out(tmp_path):
+    provider = Provider()
+
+    def nameless(request):
+        if request.url.path.endswith("/token"):
+            return httpx.Response(200, json={"token": "t"})
+        return provider(request)
+
+    config = Config(data_dir=tmp_path, voice=ON)
+    app = create_app(config, voice.ElevenLabs("test-key", httpx.MockTransport(nameless)))
+    visitor = TestClient(app, headers={"origin": config.origins[0]})
+    ready(visitor)
+    assert visitor.post("/voice/sessions").status_code == 502
+    assert app.state.ledger.usage() == []
 
 
 def test_the_admin_command_invites_and_switches_off(tmp_path, monkeypatch, capsys):

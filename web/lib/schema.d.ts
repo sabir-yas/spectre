@@ -146,7 +146,7 @@ export interface paths {
         put?: never;
         /**
          * End
-         * @description A hint to check with the provider now. The browser's word changes nothing.
+         * @description A hint to look this one call up now. The browser's word changes nothing.
          */
         post: operations["end_voice_sessions__call__end_post"];
         delete?: never;

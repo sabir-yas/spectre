@@ -6,6 +6,8 @@ see docs/deployment.md for what to verify first."""
 import asyncio
 import logging
 from datetime import datetime, timezone
+from threading import Lock
+from time import monotonic
 from typing import Literal
 
 import httpx
@@ -20,11 +22,12 @@ log = logging.getLogger("spectre.voice")
 API = "https://api.elevenlabs.io/v1/convai"
 ENDED = {"done", "failed"}
 OVERRUN_S = 15  # longer than reserved by more than this means the agent's limit is not what we think
+UNCHECKED = "Live voice is paused while usage cannot be checked."
 
 
 class ElevenLabs:
     def __init__(self, api_key: str, transport: httpx.BaseTransport | None = None):
-        self.http = httpx.Client(base_url=API, headers={"xi-api-key": api_key}, timeout=8, transport=transport)
+        self.http = httpx.Client(base_url=API, headers={"xi-api-key": api_key}, timeout=4, transport=transport)
 
     def _get(self, path: str, **params) -> dict:
         response = self.http.get(path, params=params)
@@ -49,39 +52,99 @@ class ElevenLabs:
             cursor = {"cursor": body["next_cursor"]}
 
 
+def _seconds(value, otherwise: int) -> int:
+    return int(value) if isinstance(value, (int, float)) else otherwise
+
+
+def _check_overrun(ledger: Ledger, seconds: int, reserved: int) -> None:
+    if seconds > reserved + OVERRUN_S:
+        log.error("a call ran %ss with %ss reserved: voice switched off", seconds, reserved)
+        ledger.switch(False, "a call exceeded its limit; check the agent's max duration")
+
+
+def settle(ledger: Ledger, provider: ElevenLabs, call: str, conversation_id: str, reserved: int) -> None:
+    """Replace one reservation with the provider's figure, if it has one yet."""
+    try:
+        body = provider.conversation(conversation_id)
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 404:
+            return  # not started, or never will be: the reservation stays
+        raise
+    if body.get("status") not in ENDED:
+        return
+    meta = body.get("metadata") or {}
+    seconds = _seconds(meta.get("call_duration_secs"), reserved)
+    ledger.settle(call, seconds, meta.get("cost"))
+    _check_overrun(ledger, seconds, reserved)
+
+
 def reconcile(config: Config, ledger: Ledger, provider: ElevenLabs) -> None:
-    """Replace reservations with what the provider says happened, and notice what we did not issue.
-    Anything it cannot confirm stays reserved."""
+    """Bring the ledger up to the provider's account, and notice what we did not issue.
+    Anything unconfirmed stays reserved. Raises if any part could not be read."""
+    failed = None
     for call, conversation_id, reserved in ledger.open_calls():
         try:
-            body = provider.conversation(conversation_id)
-        except httpx.HTTPError:
-            continue  # not started yet, or unreachable
-        if body.get("status") not in ENDED:
-            continue
-        meta = body.get("metadata") or {}
-        seconds = int(meta.get("call_duration_secs", reserved))
-        ledger.settle(call, seconds, meta.get("cost"))
-        if seconds > reserved + OVERRUN_S:
-            log.error("a call ran %ss with %ss reserved: voice switched off", seconds, reserved)
-            ledger.switch(False, "a call exceeded its limit; check the agent's max duration")
+            settle(ledger, provider, call, conversation_id, reserved)
+        except Exception as error:  # one bad record must not hide the rest
+            failed = error
 
     month = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    since = int(month.timestamp()) - 86400  # a call that started just before the month turned
     for agent in {config.voice.public_agent, config.voice.reviewer_agent}:
-        for item in provider.conversations(agent, int(month.timestamp())):
-            if item.get("status") in ENDED and not ledger.knows(item["conversation_id"]):
+        for item in provider.conversations(agent, since):
+            if item.get("status") not in ENDED:
+                continue
+            reported = item.get("call_duration_secs")
+            # A stranger with no duration is assumed to be the longest we allow. For a call of ours,
+            # no figure means nothing new: it never raises what is already counted.
+            seconds = _seconds(reported, config.voice.reviewer_session_s)
+            known, grew_from = ledger.observe(item["conversation_id"], _seconds(reported, 0))
+            if grew_from is not None:
+                _check_overrun(ledger, seconds, grew_from)
+            if not known:
+                started = float(item.get("start_time_unix_secs") or month.timestamp())
+                ledger.external(item["conversation_id"], seconds, started)
                 log.warning("counted a conversation this server did not issue")
-                ledger.external(item["conversation_id"], int(item.get("call_duration_secs", 0)),
-                                float(item.get("start_time_unix_secs", month.timestamp())))
+                if started >= ledger.born():
+                    ledger.switch(False, "a conversation appeared that this server did not issue")
+    if failed:
+        raise failed
 
 
-async def run_reconciler(config: Config, ledger: Ledger, provider: ElevenLabs) -> None:
-    while True:
-        await asyncio.sleep(config.voice.reconcile_s)
+class Reconciler:
+    """Runs reconcile, and remembers whether it can. Voice is refused while it cannot."""
+
+    def __init__(self, config: Config, ledger: Ledger, provider: ElevenLabs, clock=monotonic):
+        self.config, self.ledger, self.provider, self.clock = config, ledger, provider, clock
+        self.stale_s = max(600, 3 * config.voice.reconcile_s)
+        self.good = self.tried = None
+        self._lock = Lock()
+
+    def run(self) -> None:
+        if not self._lock.acquire(blocking=False):
+            return  # one pass at a time
         try:
-            await asyncio.to_thread(reconcile, config, ledger, provider)
+            self.tried = self.clock()
+            reconcile(self.config, self.ledger, self.provider)
+            self.good = self.clock()
         except Exception as error:  # type only: messages can carry URLs and IDs
             log.warning("reconcile failed: %s", type(error).__name__)
+        finally:
+            self._lock.release()
+
+    def _fresh(self) -> bool:
+        return self.good is not None and self.clock() - self.good <= self.stale_s
+
+    def healthy(self) -> bool:
+        if not self._fresh() and (self.tried is None or self.clock() - self.tried > 30):
+            self.run()
+        return self._fresh()
+
+
+async def run_reconciler(reconciler: Reconciler) -> None:
+    while True:
+        await asyncio.to_thread(reconciler.run)
+        await asyncio.sleep(reconciler.config.voice.reconcile_s)
 
 
 class Allowance(BaseModel):
@@ -108,7 +171,7 @@ class Redeem(BaseModel):
 
 
 def router(config: Config, ledger: Ledger, visitors: Visitors, limiter: Limiter,
-           provider: ElevenLabs) -> APIRouter:
+           provider: ElevenLabs, reconciler: Reconciler) -> APIRouter:
     api = APIRouter()
     cfg = config.voice
 
@@ -119,6 +182,8 @@ def router(config: Config, ledger: Ledger, visitors: Visitors, limiter: Limiter,
         except Denied as denied:
             return SessionInfo(role=role, voice=Allowance(available=False, enabled=denied.reason != "off",
                                                           reason=str(denied)))
+        if not reconciler.healthy():
+            return SessionInfo(role=role, voice=Allowance(available=False, reason=UNCHECKED))
         return SessionInfo(role=role, voice=Allowance(available=True, max_seconds=seconds, sessions_left=left))
 
     @api.get("/session")
@@ -143,12 +208,16 @@ def router(config: Config, ledger: Ledger, visitors: Visitors, limiter: Limiter,
         if not sid:
             raise HTTPException(401, "Reload the page and try again.")
         invite = ledger.invite_of(sid)
+        if cfg.enabled and not reconciler.healthy():
+            raise HTTPException(503, UNCHECKED)
         try:
             call, pool, seconds = ledger.reserve(cfg, sid, address, invite)
         except Denied as denied:
             raise HTTPException(409, str(denied))
         try:
             token, conversation_id = provider.token(cfg.public_agent if pool == "public" else cfg.reviewer_agent)
+            if not conversation_id:  # it could never be matched to what the provider reports
+                raise KeyError("conversation_id")
         except (httpx.HTTPError, KeyError, ValueError) as error:
             ledger.release(call)
             log.warning("token request failed: %s", type(error).__name__)
@@ -158,14 +227,15 @@ def router(config: Config, ledger: Ledger, visitors: Visitors, limiter: Limiter,
 
     @api.post("/voice/sessions/{call}/end", status_code=204)
     def end(call: str, request: Request) -> None:
-        """A hint to check with the provider now. The browser's word changes nothing."""
+        """A hint to look this one call up now. The browser's word changes nothing."""
         limiter.check(f"end {visitors.address(request)}", 6)
         if not ledger.owns_call(call, visitors.read(request.cookies)):
             raise HTTPException(404, "Unknown session")
-        if cfg.enabled:
+        found = ledger.open_call(call) if cfg.enabled else None
+        if found:
             try:
-                reconcile(config, ledger, provider)
+                settle(ledger, provider, call, *found)
             except Exception as error:
-                log.warning("reconcile failed: %s", type(error).__name__)
+                log.warning("usage lookup failed: %s", type(error).__name__)
 
     return api

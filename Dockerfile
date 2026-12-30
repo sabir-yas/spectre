@@ -8,9 +8,9 @@ COPY api api
 USER spectre
 ENV SPECTRE_ENV=production SPECTRE_DATA_DIR=/data PYTHONUNBUFFERED=1
 # The port is never published: only the proxy can reach it, so its X-Forwarded-For is trustworthy.
-# No access log: nothing about a visitor is written down.
+# Warnings only: at "info", uvicorn names the address and run of every WebSocket, access log or not.
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", \
-     "--forwarded-allow-ips", "*", "--no-access-log", "--no-server-header", "--ws-max-size", "4096"]
+     "--forwarded-allow-ips", "*", "--no-access-log", "--log-level", "warning", "--no-server-header", "--ws-max-size", "4096"]
 
 FROM node:24-slim AS site
 WORKDIR /web

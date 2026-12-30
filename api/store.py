@@ -103,11 +103,14 @@ class Store:
             self._sweep(now)
             if owner is not None:  # your own older runs go first, watched or not: restarting must work
                 mine = [k for k, held in self._runs.items() if held.owner == owner]
-                for key in mine[:max(0, len(mine) - self.per_owner + 1)]:
+                over = len(mine) - self.per_owner + 1
+                if len(self._runs) >= self.max_runs:
+                    over = max(over, 1)
+                for key in mine[:max(0, over)]:
                     del self._runs[key]
             if address is not None:
                 self._make_room([k for k, held in self._runs.items() if held.address == address],
-                                self.per_address, now, 0)
+                                self.per_address, now, self.evict_after_s)
             self._make_room(list(self._runs), self.max_runs, now, self.evict_after_s)
             simulation = self._new(incident)
             self._runs[simulation.run_id] = Held(simulation, owner, address, now, now)

@@ -1,6 +1,15 @@
 # One origin for the app and the API. With a domain in SPECTRE_SITE, Caddy gets the certificate itself.
 {
 	admin off
+	# No access log, and errors are written without the request: no visitor address or URL.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request delete
+			}
+		}
+	}
 }
 
 {$SPECTRE_SITE::80} {

@@ -50,6 +50,7 @@ def create_app(config: Config, provider: voice.ElevenLabs | None = None) -> Fast
     visitors = Visitors(ledger.secret(), config.secure_cookies)
     limiter = Limiter(config.rate_limits)
     provider = provider or voice.ElevenLabs(config.voice.api_key)
+    reconciler = voice.Reconciler(config, ledger, provider)
     store = Store(speed=config.speed, max_runs=config.max_runs, per_owner=config.runs_per_visitor,
                   per_address=config.runs_per_address, idle_s=config.run_idle_s, max_s=config.run_max_s)
     tasks: list[asyncio.Task] = []
@@ -61,7 +62,7 @@ def create_app(config: Config, provider: voice.ElevenLabs | None = None) -> Fast
         if not config.manual_clock:
             tasks.append(asyncio.create_task(run_clock(store)))
         if config.voice.enabled:
-            tasks.append(asyncio.create_task(voice.run_reconciler(config, ledger, provider)))
+            tasks.append(asyncio.create_task(voice.run_reconciler(reconciler)))
         yield
         for task in tasks:
             task.cancel()
@@ -95,7 +96,7 @@ def create_app(config: Config, provider: voice.ElevenLabs | None = None) -> Fast
     else:  # the curated examples, which cannot reach a recording
         from .eval.public import router as examples
         app.include_router(examples())
-    app.include_router(voice.router(config, ledger, visitors, limiter, provider))
+    app.include_router(voice.router(config, ledger, visitors, limiter, provider, reconciler))
 
     @app.exception_handler(UnknownRun)
     def unknown_run(_: Request, __: UnknownRun):
@@ -174,6 +175,11 @@ def create_app(config: Config, provider: voice.ElevenLabs | None = None) -> Fast
         """Read-only. Commands go over HTTP. Closes 4404 if there is no such run for this visitor."""
         if socket.headers.get("origin") not in config.origins:  # CORS does not cover WebSockets
             await socket.close(1008)
+            return
+        try:  # the HTTP middleware never sees a WebSocket, and each connection costs a snapshot
+            limiter.check(f"stream {visitors.address(socket)}", 60)
+        except HTTPException:
+            await socket.close(1013)
             return
         await socket.accept()
         loop = asyncio.get_running_loop()

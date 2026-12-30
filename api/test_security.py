@@ -9,6 +9,8 @@ from api.security import COOKIE
 from api.store import Busy, Store, UnknownRun
 
 SITE = "https://spectre.example"
+# The test client would otherwise connect to ws://testserver and send no cookie at all.
+SOCKET = "wss://spectre.example"
 
 
 def production(tmp_path, **settings):
@@ -29,9 +31,11 @@ def test_a_run_answers_only_to_the_browser_that_started_it(tmp_path):
                      browser().post(url + "/approve", json=proposal)):
         assert response.status_code == 404
     with pytest.raises(WebSocketDisconnect) as error:
-        with theirs.websocket_connect(url + "/stream", headers={"origin": SITE}) as socket:
+        with theirs.websocket_connect(SOCKET + url + "/stream", headers={"origin": SITE}) as socket:
             socket.receive_json()
     assert error.value.code == 4404
+    with mine.websocket_connect(SOCKET + url + "/stream", headers={"origin": SITE}) as socket:
+        assert socket.receive_json()["kind"] == "snapshot"  # so the refusal above was about who asked
     assert mine.get(url).json()["phase"] == "pending"
     assert mine.post(url + "/approve", json=proposal).status_code == 200
 
@@ -86,7 +90,7 @@ def test_production_refuses_unsafe_settings(env, message):
 
 def test_defaults_spend_nothing():
     config = Config.from_env({})
-    assert not config.voice.enabled and not config.evaluation and config.max_runs == 10
+    assert not config.voice.enabled and not config.evaluation and config.max_runs == 50
     assert config.voice == Voice()
 
 
@@ -154,6 +158,41 @@ def test_one_visitor_or_address_cannot_take_every_slot():
     with store.watch(ids[0]), store.watch(ids[1]), store.watch(ids[2]):
         with pytest.raises(Busy):
             store.create(owner="e", address="y")
+
+
+def test_a_neighbour_cannot_evict_a_run_that_has_only_just_dropped_its_stream():
+    clock = Clock()
+    store = Store(max_runs=10, per_address=1, clock=clock)
+    mine = store.create(owner="a", address="office")
+    with pytest.raises(Busy):
+        store.create(owner="b", address="office")
+    store.require(mine.id, "a")
+    clock.now = 31
+    store.create(owner="b", address="office")
+
+
+def test_your_own_watched_run_makes_way_when_the_house_is_full():
+    store = Store(max_runs=2, per_owner=2)
+    mine, theirs = store.create(owner="a"), store.create(owner="b")
+    with store.watch(mine.id), store.watch(theirs.id):
+        new = store.create(owner="a")
+    store.require(new.id, "a")
+    store.require(theirs.id, "b")
+    with pytest.raises(UnknownRun):
+        store.require(mine.id, "a")
+
+
+def test_reconnecting_in_a_loop_is_rate_limited(tmp_path):
+    _, browser = production(tmp_path, rate_limits=True)
+    client = browser()
+    url = f"{SOCKET}/runs/{client.post('/runs').json()['id']}/stream"
+    for _ in range(60):
+        with client.websocket_connect(url, headers={"origin": SITE}) as socket:
+            socket.receive_json()
+    with pytest.raises(WebSocketDisconnect) as error:
+        with client.websocket_connect(url, headers={"origin": SITE}) as socket:
+            socket.receive_json()
+    assert error.value.code == 1013
 
 
 def test_a_cloned_run_is_the_run_that_would_have_been_simulated():
