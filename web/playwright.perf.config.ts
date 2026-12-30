@@ -10,5 +10,5 @@ export default defineConfig({
   workers: 1,
   timeout: 180_000,
   projects: [{ name: "perf", testMatch: /\.perf\.ts$/, use: devices["Desktop Chrome"] }],
-  webServer: [{ ...api, env: { SPECTRE_ORIGIN: api.env!.SPECTRE_ORIGIN, SPECTRE_SPEED: "5" } }, web],
+  webServer: [{ ...api, env: { SPECTRE_ORIGIN: api.env!.SPECTRE_ORIGIN, SPECTRE_DATA_DIR: api.env!.SPECTRE_DATA_DIR, SPECTRE_SPEED: "5" } }, web],
 });
