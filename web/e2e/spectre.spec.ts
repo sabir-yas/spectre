@@ -73,9 +73,9 @@ test("a stale tab cannot approve a newer proposal", async ({ page, request }) =>
   const created = page.waitForResponse("**/propose");
   await button(page, "Propose rollback").click();
   const first = await (await created).json();
-  const url = `http://127.0.0.1:8100/runs/${first.id}`;
-  await request.post(`${url}/cancel`, { data: { proposal_id: first.proposal_id } });
-  await request.post(`${url}/propose`);
+  const url = `http://localhost:8100/runs/${first.id}`;
+  await page.request.post(`${url}/cancel`, { data: { proposal_id: first.proposal_id } });
+  await page.request.post(`${url}/propose`);
 
   await button(page, "Approve rollback").click();
   await expect(page.locator("[role=alert]:not(#__next-route-announcer__)")).toContainText("out of date");
@@ -95,7 +95,7 @@ test("a lost response is reconciled with the server", async ({ page }) => {
 test("an API restart is explained and recoverable", async ({ page }) => {
   await start(page);
   // A restarted API has an empty store, so every known run returns 404.
-  await page.route("**/runs/**", route => route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" } }));
+  await page.route("**/runs/**", route => route.fulfill({ status: 404, headers: { "access-control-allow-origin": "http://localhost:3100", "access-control-allow-credentials": "true" } }));
   await button(page, "Propose rollback").click();
   await expect(page.getByText("API restarted")).toBeVisible();
   await page.unroute("**/runs/**");

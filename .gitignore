@@ -15,3 +15,6 @@ web/AGENTS.md
 # recorded sessions and reviews: may hold anything that was said
 /evals/
 test-results-evals/
+# local quota and invitation database
+/.data/
+test-results-data/

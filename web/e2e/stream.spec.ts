@@ -81,7 +81,7 @@ test("a late REST response cannot rewind the dashboard", async ({ page, request 
   });
   await approve(page);
   await expect(clock(page)).toBeVisible();
-  await expect.poll(async () => (await (await request.get(`http://127.0.0.1:8100/runs/${id}`)).json()).phase)
+  await expect.poll(async () => (await (await page.request.get(`http://localhost:8100/runs/${id}`)).json()).phase)
     .toBe("recovering");
   await advance(request, id, 80);
   await expect(rate(page)).toContainText("0%"); // delivered by the stream

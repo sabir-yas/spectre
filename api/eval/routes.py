@@ -5,39 +5,14 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-
 from ..sim.engine import Refused
 from ..sim.run import Simulation
 from ..store import Store, UnknownRun
 from . import files, fixtures
 from .cases import BY_ID, CASES, at_version
-from .model import Case, Command, Result, Review, Source, Trace, TraceUpload
+from .model import Case, Command, Result, Review, Trace, TraceUpload
+from .report import Detail, Overview, overview
 from .score import score
-
-
-class SourceSummary(BaseModel):
-    """Counts for one source. Sources are never added together."""
-    source: Source
-    total: int
-    passed: int
-    failed: int
-    inconclusive: int
-    not_measured: int
-    reviewed: int  # results a person has judged at least one part of
-
-
-class Overview(BaseModel):
-    results: list[Result]
-    summary: list[SourceSummary]
-
-
-class Detail(BaseModel):
-    result: Result
-    case: Case
-    trace: Trace
-    reproduces: bool | None  # does re-simulating give the recorded state changes? None: nothing to check
-    reviewable: bool
 
 
 def reproduces(trace: Trace) -> bool | None:
@@ -93,15 +68,7 @@ def router(store: Store) -> APIRouter:
     @api.get("/results")
     def results() -> Overview:
         found = [_result(t) for t in [*_stored(), *fixtures.build()]]
-        summary = []
-        for source in ("live", "scripted", "fixture"):
-            mine = [r for r in found if r.source == source]
-            count = lambda outcome: sum(r.outcome == outcome for r in mine)
-            summary.append(SourceSummary(
-                source=source, total=len(mine), passed=count("pass"), failed=count("fail"),
-                inconclusive=count("inconclusive"), not_measured=count("not_measured"),
-                reviewed=sum(bool(files.reviews(r.trace_id)) for r in mine)))
-        return Overview(results=found, summary=summary)
+        return overview(found, recording=True, reviewed=lambda r: bool(files.reviews(r.trace_id)))
 
     @api.get("/results/{key}")
     def detail(key: str) -> Detail:

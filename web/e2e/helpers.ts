@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type Page, type Route } from "@playwright/test";
 
-export const API = "http://127.0.0.1:8100";
+export const API = "http://localhost:8100";
 export const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
 export const rate = (page: Page) => page.getByTestId("error-rate");
 export const incidentState = (page: Page) => page.getByTestId("status");

@@ -82,7 +82,7 @@ test("the agent is told when a person approves and when recovery completes", asy
   const latest = () => page.evaluate(() => window.spectreVoice!.updates().at(-1));
   await call(page, "propose_rollback");
   await expect.poll(latest).toContain('phase is now "pending"');
-  const proposal: string = (await (await request.get(`http://127.0.0.1:8100/runs/${id}`)).json()).proposal_id;
+  const proposal: string = (await (await page.request.get(`http://localhost:8100/runs/${id}`)).json()).proposal_id;
   await approve(page);
   await expect.poll(latest).toContain('phase is now "recovering"');
   await advance(request, id, 300);

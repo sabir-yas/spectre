@@ -7,10 +7,10 @@ from starlette.websockets import WebSocketDisconnect
 from api import main
 from api.runner import run_clock
 from api.sim.run import MAX_TICKS, RETAINED_EVENTS
-from api.store import MAX_RUNS, Store, UnknownRun
+from api.store import Store, UnknownRun
 
 client = TestClient(main.app)
-ORIGIN = {"origin": main.ORIGINS[0]}
+ORIGIN = {"origin": main.config.origins[0]}
 
 
 def new_run():
@@ -99,31 +99,37 @@ def test_socket_cannot_send_commands():
     assert main.store.snapshot(key).seq == seq
 
 
-def test_clock_advances_running_runs_only():
-    store = Store()
-    running, paused = store.create(), store.create()
-    store.command(paused.id, "pause")
-
-    async def briefly():
+def briefly(store):
+    async def run():
         task = asyncio.create_task(run_clock(store, interval=0.01))
         await asyncio.sleep(0.1)
         task.cancel()
 
-    asyncio.run(briefly())
+    asyncio.run(run())
+
+
+def test_clock_advances_watched_unpaused_runs_only():
+    store = Store()
+    running, paused, unwatched = store.create(), store.create(), store.create()
+    store.command(paused.id, "pause")
+    with store.watch(running.id), store.watch(paused.id):
+        briefly(store)
     assert store.snapshot(running.id).tick > running.tick
     assert store.snapshot(paused.id).tick == paused.tick
+    assert store.snapshot(unwatched.id).tick == unwatched.tick
 
 
 def test_runs_are_bounded():
-    store = Store()
+    store = Store(max_runs=3, evict_after_s=0)
     first = store.create()
-    for _ in range(MAX_RUNS):
+    for _ in range(3):
         store.create()
     with pytest.raises(UnknownRun):
         store.snapshot(first.id)
     last = store.create()
     store.advance(last.id, MAX_TICKS)
-    store.tick()
+    with store.watch(last.id):
+        store.tick()
     assert store.snapshot(last.id).paused
 
 

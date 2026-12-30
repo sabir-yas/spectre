@@ -3,7 +3,7 @@ import { api, ApiError, type Action, type Command, type Decision, type Incident,
 import { acceptSnapshot, reduce } from "./reducer";
 import { openStream, type Connection } from "./stream";
 
-const GONE = "This simulation no longer exists, probably because the API restarted. Start a new one.";
+const GONE = "This simulation no longer exists: it expired or the API restarted. Start a new one.";
 
 /** Run state. `ref` updates the moment a response arrives, so voice tools never read a stale render. */
 export function useIncident() {
@@ -73,6 +73,7 @@ export function useIncident() {
       // The request may have landed (timeout) or the state moved on (409), so ask the server.
       let message = "Request failed. Check that the API is running, then try again.";
       if (e instanceof ApiError && e.status === 409) message = "That request was out of date. Showing the latest state.";
+      if (e instanceof ApiError && (e.status === 429 || e.status === 503) && e.detail) message = e.detail;
       try { if (ref.current && !(await refresh())) message = GONE; } catch { /* API unreachable */ }
       setError(message);
       return false;

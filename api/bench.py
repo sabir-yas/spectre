@@ -1,4 +1,5 @@
 """Advisory measurements. Run: uv run --no-project python -m api.bench"""
+import gc
 import platform
 from random import Random
 from statistics import quantiles
@@ -9,7 +10,7 @@ from .eval.cases import BY_ID
 from .eval.score import score
 from .sim.engine import Refused
 from .sim.run import Simulation, replay
-from .store import MAX_RUNS, Store
+from .store import Store
 
 
 def report(label, seconds):
@@ -53,10 +54,20 @@ def main():
     ticks = [timed(run.advance) for _ in range(3600)]
     report("one run, one tick (engine + validate + fold)", ticks)
 
-    store = Store()
-    for _ in range(MAX_RUNS):
-        store.create()
-    report(f"clock tick with {MAX_RUNS} live runs", [timed(store.tick) for _ in range(200)])
+    # Set up as the server is: history templates built, startup objects frozen out of collection.
+    for count in (10, 25, 100):
+        store = Store(max_runs=count)
+        store.warm()
+        gc.freeze()
+        created = []
+        watching = []
+        for _ in range(count):
+            created.append(timed(lambda: watching.append(store.watch(store.create().id))))
+            watching[-1].__enter__()
+        report(f"create a run, up to {count}", created)
+        report(f"clock tick with {count} watched runs", [timed(store.tick) for _ in range(500)])
+        for watch in watching:
+            watch.__exit__(None, None, None)
 
     diverged = 0
     for seed in range(500):

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -29,8 +31,24 @@ def upload(client, store, case="stale-after-approval", looked=False, **extra):
     return client.post("/evals/traces", json=body)
 
 
-def test_evaluation_routes_are_off_by_default():
-    assert TestClient(app).get("/evals/results").status_code == 404
+def test_by_default_only_the_curated_examples_can_be_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPECTRE_EVAL_DIR", str(tmp_path))
+    local = FastAPI()
+    local.include_router(routes.router(Store()))
+    recording = TestClient(local)
+    saved = recording.post("/evals/traces", json={"source": "live", "case_id": "stale-after-approval",
+                           "run_id": "gone", "started_at": "", "config": {}, "entries": []}).json()
+    public = TestClient(app)
+    listing = public.get("/evals/results").json()
+    assert not listing["recording"] and {r["source"] for r in listing["results"]} == {"fixture"}
+    assert public.get(f"/evals/results/{saved['trace_id']}").status_code == 404
+    assert public.post("/evals/traces", json={}).status_code in (404, 405)
+    assert public.put(f"/evals/traces/{saved['trace_id']}/review/x", json={}).status_code in (404, 405)
+
+
+def test_the_public_examples_module_cannot_reach_recordings():
+    source = (Path(__file__).parent / "eval" / "public.py").read_text(encoding="utf-8")
+    assert "import files" not in source and "from .files" not in source and ", files" not in source
 
 
 def test_upload_scores_scrubs_and_replays(api):

@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const API = "http://127.0.0.1:8100";
+// The same host name as the web server, so the session cookie is first-party.
+const API = "http://localhost:8100";
 const WEB = "http://localhost:3100";
 
 export default defineConfig({
@@ -21,7 +22,8 @@ export default defineConfig({
     {
       command: "uv run --no-project python -m uvicorn api.main:app --host 127.0.0.1 --port 8100",
       cwd: "..", url: `${API}/openapi.json`, reuseExistingServer: false,
-      env: { SPECTRE_ORIGIN: WEB, SPECTRE_MANUAL_CLOCK: "1", SPECTRE_EVAL: "1", SPECTRE_EVAL_DIR: "web/test-results-evals" },
+      env: { SPECTRE_ORIGIN: WEB, SPECTRE_MANUAL_CLOCK: "1", SPECTRE_EVAL: "1", SPECTRE_EVAL_DIR: "web/test-results-evals",
+        SPECTRE_DATA_DIR: "web/test-results-data", SPECTRE_MAX_RUNS: "200", SPECTRE_VOICE_ENABLED: "" },
     },
     {
       command: "npx next build && npx next start --hostname localhost --port 3100",
