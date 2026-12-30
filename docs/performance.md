@@ -36,7 +36,20 @@ it is not a measurement of Lightsail. A run ticks every 400 ms. No run failed at
 | 25, 0.2 CPU | 77 MiB | 45 MiB | 471 / 610 ms | 560 ms |
 | 50, 0.2 CPU | 107 MiB | 61 MiB | 565 / 1100 ms | 1007 ms |
 
-Both containers together stayed under 180 MiB, well inside 1 GB, and received about 2.4 KiB/s per watcher.
+Watchers received about 2.4 KiB/s each.
+
+**Those memory figures are for young runs and understate a busy server.** A run keeps its last 1000 events,
+which takes some minutes to fill. The capacity figure is the ten-minute run below: 50 watched runs, each
+container held to its `mem_limit` with swap disabled (`memswap_limit` equal to it), on commit `797e83f`.
+
+| 50 watched runs for 600 s | Result |
+| --- | --- |
+| API peak (cgroup `memory.peak`) | 201 MiB of a 384 MiB limit |
+| Caddy peak | 87 MiB of a 128 MiB limit |
+| Failed visitors, out-of-memory kills, restarts | 0, 0, 0 |
+| Gap between updates | p50 401, p95 454, max 728 ms (n=72757) |
+
+Together under 300 MiB. What Ubuntu and Docker need beside them on a 1 GB server is not measured here.
 The snapshot figures are bursts, because every simulated visitor asks at once: one request alone takes 6 ms
 (median of 40) and compresses from 118 KB to 4 KB.
 

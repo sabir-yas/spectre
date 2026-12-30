@@ -161,7 +161,8 @@ Measured 2026-12-29 on one laptop (Core Ultra 7 155U). Advisory, not a capacity 
 | Server send to paint | p50 19 ms, p95 32 ms (n=100) |
 | Reconnect after network returns | p95 2.6 s (n=20) |
 | Replay divergence | 0 of 500 scripted runs |
-| 50 watched runs, API in Docker limited to 0.2 CPU | 0 failures, peak 107 MiB, update gap p95 565 ms of 400 ms |
+| 50 watched runs for 10 minutes, production containers | 0 failures, peak memory 201 MiB API, 87 MiB proxy |
+| 50 watched runs for 45 s, API limited to 0.2 CPU | 0 failures, update gap p95 565 ms of 400 ms |
 
 ## Run it locally
 
