@@ -6,7 +6,8 @@ Each proposal gets a random ID; approve and cancel require it. The check and the
 so exactly one of several concurrent approvals wins. The lock is per process: with more than one
 worker this has to become a conditional write in the database.
 
-This is **not authorization**. Anyone holding the run ID can read the proposal ID and approve.
+This is **not authorization** by itself. Who may act on a run is a separate check: only the browser that started
+it, which can read the proposal ID and approve.
 Voice tools never receive it and have no approve function, which limits the agent, not an attacker.
 
 ## 2. Voice tools read through a ref and the server
@@ -181,8 +182,8 @@ guarantee than filtering one router by environment.
 ## Known weaknesses, by priority
 | Weakness | Planned with |
 | --- | --- |
-| Token lifetime, and replay during a live call, are untested; a reused token would spend outside the ledger until noticed | Tests 4 and 5 (phase-b.md), before public voice |
-| Public voice can be used up by someone with several addresses; only a challenge would stop that | If it happens |
+| Token lifetime and reuse are not documented by the voice provider and only partly tested | Tests 4 and 5 (phase-b.md), before public voice |
+| Public voice is a shared allowance without a human check, so it can run out | If it happens |
 | The approve route cannot tell a click from a script holding the visitor's cookie; it guards against the agent | Accepted for a sandbox |
 | Runs live in one process and are lost on restart | Later |
 | The real ElevenLabs path is only checked by hand; tests use a mock | Manual check (voice-setup.md) |

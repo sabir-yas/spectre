@@ -23,3 +23,5 @@ test-results-data/
 *.tfstate*
 *.tfvars
 *.tfplan
+# private notes: test procedures that do not belong in a public repository
+docs/local/

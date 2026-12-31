@@ -23,7 +23,12 @@ SSD (P6), static public IPv4.
 - The API had logged nothing. Caddy logged no error; the only public addresses in its log were the certificate
   authority's validation requests.
 
-Not tried on the server: a reboot, a rollback, a certificate renewal, and load.
+- Reboot with `az vm restart`: unreachable for about 32 seconds. Containers, rate cap, guard, settings and
+  certificate came back by themselves, the SQLite ledger was identical, and a session cookie issued earlier was
+  still accepted. Runs in progress were lost, as designed; an open page said so and offered a new one. The smoke
+  test and both incidents passed again, with 474 MiB of memory available.
+
+Not tried on the server: a rollback, a certificate renewal, and load.
 
 ## Cost
 
@@ -52,9 +57,9 @@ usage appears against them after deploying.
 With the spending limit on, running out of credit disables the subscription and charges no money. Never remove
 the limit or upgrade.
 
-A guard on the server powers it off after 80 GB outbound in a calendar month, and outbound is capped at
-5 Mbit/s. Both are our own safeguards, installed by [setup.sh](../infra/azure/setup.sh), not Azure limits. An
-attacker who downloads in a loop can therefore take the site offline until the next month.
+Outbound traffic is rate-limited, and a guard stops the server if a month's traffic gets large. Both protect the
+credit at the expense of availability. They are our own safeguards, installed by
+[setup.sh](../infra/azure/setup.sh), not Azure limits.
 
 ## What Terraform creates
 
@@ -151,6 +156,59 @@ decide. Sign in to the portal at least every 90 days:
 inactive subscription. A portal budget may not work: Microsoft
 [lists Azure for Students as not supported](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data)
 by Cost Management.
+
+## Invitation-only voice (stage 2)
+
+Public voice stays at zero minutes. No new image is needed; the agents are set up as in
+[phase-b.md](phase-b.md), section 1.
+
+First:
+
+- Set `SPECTRE_VOICE_ENABLED=false` in the `.env` on your own computer and restart anything running from it. Do
+  not try the two agents from the ElevenLabs dashboard. The server treats such a call as one it did not issue.
+- In ElevenLabs: the key is used by this server only, with ElevenAgents **Write**; it has a credit quota; Auto
+  Top Up is off and a spend cap is set.
+
+Then, in the Git Bash window from step 2, edit the server's file. Type the key there, never on a command line:
+
+```bash
+ssh -t spectre@$H nano spectre/.env
+```
+
+Change the voice line to `true`, add the key, both agent IDs and the limits from
+[creator.env.example](../deploy/creator.env.example) with `SPECTRE_VOICE_PUBLIC_MONTHLY_MINUTES=0`, and keep
+the other lines.
+
+```bash
+C="cd spectre && docker compose -f compose.yaml -f compose.prod.yaml"
+ssh spectre@$H "$C up -d --no-build --wait"                      # clears runs in progress
+ssh spectre@$H "$C exec api python -m api.admin voice status"    # configured: on; switch: on
+ssh spectre@$H "$C exec api python -m api.admin invite --owner"  # your own link: make one short call
+ssh spectre@$H "$C exec api python -m api.admin voice status"    # a few minutes later: one owner call, switch: on
+ssh spectre@$H "$C exec api python -m api.admin invite --label 'Company, role'"
+```
+
+To stop voice at once: `voice off` in place of `voice status`.
+
+### What earlier calls do
+
+The server reads the conversations on the two agents since the day before the current month (UTC). A call it
+did not issue counts against that month's total. It also switches voice off if it started **after the server's
+ledger was created** (2026-12-31 02:39 UTC) and lasted more than zero seconds.
+
+So calls made before the server existed do not switch voice off. On 2026-12-31 UTC the reconciliation was run
+against the real records into a throwaway ledger with the server's start time: 8 earlier test conversations,
+232 s, counted as external, switch still on. From January 2027 they are outside the window altogether.
+
+### If the switch is off
+
+`voice status` gives the reason. Find the cause **before** `voice on`.
+
+| Reason | Check |
+| --- | --- |
+| a conversation appeared that this server did not issue | In both agents' history, find the call started after the ledger was created and not made through the site. If you cannot explain it, leave voice off and delete the API key |
+| a call exceeded its limit | Each agent's maximum duration: 180 s reviewer, 90 s public |
+| manual | Someone ran `voice off` |
 
 ## Roll back
 

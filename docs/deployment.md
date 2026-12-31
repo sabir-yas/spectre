@@ -51,8 +51,8 @@ hosted zone would add $0.50 a month. The ElevenLabs subscription is separate.
 
 A visitor watching a live run receives about 2.4 KiB/s before compression (measured, see
 [performance.md](performance.md)), so ten minutes is under 2 MB and the allowance covers several hundred
-thousand such visits. **That is an estimate for honest visitors: nothing caps what someone downloading in a
-loop can pull** (static files are not rate limited). A server rate cap that prevents it is in [phase-b.md](phase-b.md).
+thousand such visits. That is an estimate for ordinary visitors. A server-side outbound cap bounds the rest:
+see [phase-b.md](phase-b.md).
 
 ### Credits and free tier
 
@@ -91,7 +91,7 @@ Setting up the two agents and the key, and testing them before anyone is invited
 | Sessions per visitor, per address, per invitation | yes | no |
 | Invitation expiry and revocation | yes | no |
 | Two calls at once | yes, at the time of issue | per-agent concurrency limit |
-| Length of one call | ends it in the browser, which a visitor can bypass | **max duration on the agent** |
+| Length of one call | ends it in the browser, which is not a security boundary | **max duration on the agent** |
 | Which agent, and overrides | chooses the agent | authentication on, overrides off |
 | Calls per day per agent | indirectly | daily call limit |
 | Language model cost | records it where reported | billed separately; key quota |
@@ -99,18 +99,16 @@ Setting up the two agents and the key, and testing them before anyone is invited
 The application reserves a whole session before asking for a token, in one SQLite transaction, and refuses
 voice if the database cannot be written. It later replaces the reservation with the provider's figure. It
 switches voice off by itself if a call runs over its reservation, or if the agents show a conversation it
-did not issue (after a first deploy, clear that with `voice on` if the cause was your own testing). It
-also refuses voice while it cannot read the provider's records.
+did not issue, if that call started after the server began keeping count. Identify the call before turning voice
+back on. It also refuses voice while it cannot read the provider's records.
 
 ### What can still cost money
 
 The minute caps cover calls made as intended. They depend on facts that are **not documented** by
 ElevenLabs. What has and has not been checked with real calls is in [phase-b.md](phase-b.md):
 
-- How long a conversation token lives, and whether it can start more than one conversation. If it can be
-  reused, a visitor can spend outside the ledger. If the second call gets a new conversation ID, voice switches
-  itself off after it ends and is processed; if it gets the same ID, the server may never see it. One replay
-  after a call ended started nothing. A replay during a live call is untested: test it before opening public
+- How long a conversation token lives, and whether it can be reused. The server switches voice off when it
+  sees a call it did not issue, but that has not been shown to catch every case. Test it before opening public
   voice.
 - Whether the key's credit quota applies to conversations started with a token.
 - Whether max duration cuts a call exactly. Two calls limited to 60 s were recorded as 60 s.
@@ -120,8 +118,8 @@ A call may also be recorded up to 15 seconds longer than reserved without switch
 Also outside the minute budget: language model charges, your own tests on these agents in the dashboard
 (counted against the total once seen), and anyone who obtains the API key.
 
-Public voice can be **used up** by a determined visitor with several network addresses, without costing
-more than the caps. The guided demo and reviewer access are unaffected.
+Public voice is a shared allowance and can run out, without costing more than the caps. The guided demo and
+reviewer access are unaffected.
 
 ## Staged rollout
 

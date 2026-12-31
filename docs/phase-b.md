@@ -43,8 +43,7 @@ tools (the same LLM and voice as `spectre-dev`) from [voice-setup.md](voice-setu
 
 Keep retention at 30 days or more: the server reads this month's conversations to check its count.
 **Leave `spectre-dev` as it is.** The app's server only reads the two new agents, so development calls neither
-count against the 60 minutes nor switch voice off. It has no authentication, so keep its ID private; its
-allowlist only filters browsers, and its daily limit is what bounds it.
+count against the 60 minutes nor switch voice off. It has no authentication, so keep its ID private.
 
 Do not try the two new agents from the ElevenLabs dashboard after deploying: the server counts such a call
 and switches voice off.
@@ -81,52 +80,25 @@ Setup:
 3. `docker compose up -d --build --wait`, then
    `docker compose exec api python -m api.admin invite --owner` and open the link.
 
-In the page's developer console, paste this. It keeps the browser from hanging up by itself, and can replay a
-token:
-
-```js
-const realTimeout = window.setTimeout, realFetch = window.fetch;
-window.setTimeout = (f, ms, ...a) => (ms > 55000 ? 0 : realTimeout(f, ms, ...a));
-var saved, replay = false;
-window.fetch = async (url, options) => {
-  if (!String(url).endsWith("/voice/sessions")) return realFetch(url, options);
-  if (replay) return new Response(saved, { status: 201, headers: { "Content-Type": "application/json" } });
-  const response = await realFetch(url, options);
-  saved = await response.clone().text();
-  return response;
-};
-```
-
 `status` below means `docker compose exec api python -m api.admin voice status`.
 
-| # | Do | Pass | Voice used |
+| # | Check | Pass | Voice used |
 | --- | --- | --- | --- |
-| 1 | Start voice, ask "What broke?", ask it to show the logs and propose a rollback, stop within 60 s | It answers, the dashboard follows, saying "yes" approves nothing. After 3 minutes `status` shows one owner call with its real length and credits, and **switch: on** | ≤ 60 s |
-| 2 | Start voice and keep talking past 60 s; stop by hand at 90 s | The call is ended for you by about 75 s. **If not, stop: voice stays off** | ≤ 90 s |
-| 3 | Start, talk for 10 s, stop. Type `replay = true`, press start again, stop within 60 s | No agent answers, and ElevenLabs' conversation history shows no new or longer call | 10 to 70 s |
-| 4 | Type `replay = false`, start a call. In a second tab paste the snippet, set `saved` to the first tab's `saved` and `replay = true`, press start while the first call is live | Never two agents talking, and history shows one call | 60 to 120 s |
-| 5 | Read the last token's expiry (below). No call | Record it: an unused token can be used until then | none |
-| 6 | Private window, no invitation: paste the snippet, make one public call, keep going past 90 s; stop by hand at 105 s | Ends by about 105 s | ≤ 105 s |
+| 1 | A normal conversation: what broke, the logs, a rollback proposal | It answers, the dashboard follows, saying "yes" approves nothing. `status` then shows one owner call with its real length, and **switch: on** | ≤ 60 s |
+| 2 | A call that runs past the agent's maximum | ElevenLabs ends it, without help from the browser | ≤ 90 s |
+| 3 | A token cannot be used again after its call ended | No new or longer conversation in ElevenLabs' history | ≤ 70 s |
+| 4 | Nor while its call is live | One conversation in the history, never two agents talking | ≤ 120 s |
+| 5 | When an unused token expires | The expiry is recorded | none |
+| 6 | A public call is cut off at its limit, without help from the browser | It ends by about 105 s | ≤ 105 s |
 
-For test 5, in the tab from test 3:
-
-```js
-const t = JSON.parse(saved).token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-const claims = JSON.parse(atob(t)); console.log(new Date(claims.exp * 1000), claims.video?.room);
-```
-
-If it throws, the token is not the kind expected: record that. Do not paste the token anywhere.
-
-**Reading tests 3 and 4.** The browser SDK takes the conversation ID from the token's room name, so a replayed
-token may produce a conversation with the **same ID**, which the server cannot tell from the first one. Trust
-the ElevenLabs history, not only `status`. If a replay connects, public voice stays off.
+The step-by-step procedure is kept out of the repository. Public voice stays off unless 3, 4 and 6 pass.
 
 If test 1 says voice is unavailable, read `docker compose logs api`: `HTTPStatusError` points to the key's
 scope; `KeyError` means the token response had no `conversation_id`, which needs a small code change.
 
 **Restore before deploying:** reviewer agent max duration **180**, concurrent calls **1**, daily limit **4**.
 The server's `.env` keeps `SPECTRE_VOICE_REVIEWER_SESSION_SECONDS=180`: do not copy the laptop's `.env`.
-Then reload the page (removes the snippet), compare `status` credits with the ElevenLabs usage page,
+Then reload the page, compare `status` credits with the ElevenLabs usage page,
 and remove `.env` if you do not want the key on this machine. `docker compose down -v` also deletes the local
 ledger, so run it only when you no longer need those counts.
 
@@ -189,8 +161,7 @@ WantedBy=multi-user.target
 then `sudo systemctl daemon-reload && sudo systemctl enable --now spectre-shape`, and check with
 `tc class show dev ens5` (use the server's interface name if different). The script was run in a container,
 where the cap measured 4.75 Mbit/s; it has not run on Lightsail. A first visit is 440 KiB, under a second at
-this rate. Someone downloading flat out would slow the site for others, but not raise the bill. It does not
-cap inbound traffic, so a deliberate flood could still use up the allowance.
+this rate. Heavy downloading slows the site rather than raising the bill. It does not cap inbound traffic.
 
 **Alarm (notifies only):** Lightsail console > the instance > Metrics > Outgoing network traffic > Add alarm:
 more than 100 MB per 5 minutes for 1 hour, by email.
@@ -201,12 +172,12 @@ Read these before gate C. Each is open by choice, not fixed.
 
 | Risk | What could happen | What limits it |
 | --- | --- | --- |
-| **Outbound traffic has no ceiling until section 5 is done** | Someone downloading in a loop passes the 2 TB allowance, then $0.09/GB | The cap and alarm above; delete the instance |
-| Token reuse is undocumented, and a reused token may be invisible to the server | Calls outside the ledger, possibly never counted | One replay after a call ended started nothing (test 3); during a live call is untested (test 4). Agent max duration, concurrency and daily limits (whether replays count toward them is untested); key credit quota; no auto top-up |
+| **Outbound traffic has no ceiling until section 5 is done** | Traffic past the 2 TB allowance is charged | The cap and alarm above; delete the instance |
+| Token lifetime and reuse are not documented by ElevenLabs | Voice used outside the server's count | Public voice stays closed until tests 3 to 6 pass; agent duration, concurrency and daily limits; key credit quota; no auto top-up |
 | The server's key has write access | Whoever holds it can turn an agent's authentication off or raise its limits | Kept only in the server's `.env`; IP allowlist; revoke it |
-| Public voice can be used up | 3 addresses end it for a day, 13 for the month | Recruiter and owner time is separate; the guided demo is unaffected |
+| Voice allowances are shared and finite | Public voice can run out for the day or month | Recruiter and owner time is separate; the guided demo is unaffected |
 | Two public tokens can hold both lines | Recruiters wait up to two minutes, a few times a day | Per-agent concurrency limit |
-| The sandbox can be filled | 13 addresses holding streams open block new runs for up to 30 minutes | Restart the API |
+| Run capacity is shared and finite | New visitors can be turned away for a while | Per-visitor and per-address limits; runs expire |
 | A call may overrun by 15 s without switching voice off | A cap is passed by the overruns of the last calls not yet confirmed. They do not pile up: every confirmed second counts before the next grant | No safety margin is reserved: even 10 s would cost the tenth recruiter session |
 | Calls on these two agents made outside the app | They come out of the shared 60 minutes, so a pool can find less than its share | Keep the key and agent access to yourself |
 | Replacing the instance loses the ledger | Invitations and per-pool counts reset; the monthly total is read back from ElevenLabs | Read every `terraform plan` for "must be replaced" |

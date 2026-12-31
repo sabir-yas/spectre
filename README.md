@@ -252,8 +252,8 @@ In short:
 - The live demo is one small server with voice off. Server-issued voice has been tried against ElevenLabs
   only from a local machine;
   [what passed and what was not run](docs/phase-b.md#live-test-record)
-- Whether a conversation token can be replayed during a live call is untested, so public voice stays closed
-- A determined visitor with several addresses can use up public voice or crowd the sandbox
+- Public voice stays closed until the remaining checks against the voice provider have been run
+- Voice time and run capacity are shared and finite, so either can run out
 - Runs live in one process's memory and are lost on restart
 - Two hand-tuned scenarios, which an agent could learn
 - Response latency to speech is not measured: nothing reports when you stop speaking
