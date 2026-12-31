@@ -143,11 +143,17 @@ ledger, so run it only when you no longer need those counts.
 As of 2026-12-30, tests 1 to 3 have passed and 4 to 6 have not been run. Gate F is closed. Gate E still needs
 the first call from the server.
 
+Gates C and D are met by the [Azure deployment](deployment-azure.md), where stage 1 is live. Its first-boot
+script installs the outbound cap and a power-off guard, so section 5 does not apply there, and no network alarm
+is set up. The reviewer agent's limits were restored and read back the same day.
+
 `voice off` on the server stops new tokens for all three pools at once. It does not end a call in progress or
 withdraw a token already issued; for that, delete the API key and the agent (whether either cuts a live call
 is untested).
 
 ## 5. Outbound cap and alarm (on the server, after the first deploy)
+
+For the Lightsail alternative only.
 
 Lightsail documents no spending stop or throttle, and budget emails only notify. A rate cap **prevents**: at
 5 Mbit/s the server can send at most 1.7 TB in 31 days, under the 2 TB that inbound and outbound share.

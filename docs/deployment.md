@@ -1,9 +1,9 @@
 # Deployment
 
-One small server, two containers, no managed services. Nothing here has been deployed yet.
+One small server, two containers, no managed services.
 
-The initial deployment is planned on Azure for Students: [deployment-azure.md](deployment-azure.md). The cost,
-terraform and deploy sections below are the AWS alternative.
+The live demo runs on Azure for Students: [deployment-azure.md](deployment-azure.md). The cost, Terraform and
+deploy sections below are the AWS alternative, which has not been deployed.
 
 ```
 browser ── HTTPS ──> Caddy ──┬── static web app (files)
@@ -139,12 +139,12 @@ The gates are in [phase-b.md](phase-b.md). Public and reviewer voice are switche
 voice at once without a restart. At stage 2 an uninvited visitor is told that live voice is currently
 available by invitation.
 
-Before stage 2, restore the reviewer agent to 180 s, 1 concurrent call and 4 calls a day. That concurrency
-limit means one reviewer or owner call at a time.
+The reviewer agent is set to 180 s, 1 concurrent call and 4 calls a day (read back on 2026-12-30), so there is
+one reviewer or owner call at a time.
 
 ## Deploy
 
-None of this has been run against a real server.
+None of this AWS path has been run against a real server.
 
 1. Create an SSH key if needed. Sign in to AWS with a profile allowed to manage Lightsail and Budgets.
 2. In `infra/lightsail`, write `terraform.tfvars` (ignored by Git):
@@ -179,7 +179,7 @@ sp voice status; sp voice off        # the kill switch, effective immediately
 ```
 
 Containers restart after a crash or reboot; a container that is merely unhealthy is not restarted. Logs
-are capped at 30 MB each and hold no addresses, tokens or visitor content.
+are capped at 30 MB each and hold no visitor addresses, tokens or content.
 
 The `data` volume holds the cookie secret, invitations and the quota ledger. Losing it signs everyone out,
 cancels invitations and resets the per-pool counts; calls already made this month are read back from

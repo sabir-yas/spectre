@@ -4,6 +4,11 @@ Spectre is a voice-native incident response and agent evaluation platform built 
 Investigate simulated infrastructure failures through natural conversation, inspect live telemetry, safely
 propose remediation and evaluate agent reliability.
 
+## ▶ [Try the live demo](https://spectre-yaseer.belgiumcentral.cloudapp.azure.com)
+
+The guided demo, both incidents and the evaluation examples, with no account and no microphone. Live voice is
+switched off there.
+
 [![CI](https://github.com/sabir-yas/spectre/actions/workflows/ci.yml/badge.svg)](https://github.com/sabir-yas/spectre/actions/workflows/ci.yml)
 ![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688)
@@ -14,7 +19,7 @@ propose remediation and evaluate agent reliability.
 
 ![Spectre during a rollback: metrics, telemetry, system map, timeline and approval progress](docs/images/dashboard.png)
 
-**The agent can investigate and propose. Only a person's click can execute.** Everything runs locally on
+**The agent can investigate and propose. Only a person's click can execute.** Everything runs on
 synthetic data, and the whole walkthrough works with no microphone and no ElevenLabs account.
 
 ## Walkthrough
@@ -47,7 +52,7 @@ synthetic data, and the whole walkthrough works with no microphone and no Eleven
 | Voice | ElevenLabs Agents (`@elevenlabs/react`) with client tools |
 | Tests | pytest, Playwright |
 | State | Runs in memory; quotas and invitations in SQLite; evaluation traces as local JSON |
-| Production | Docker Compose, Caddy serving a static export; AWS Lightsail Terraform (not deployed) |
+| Production | Docker Compose and Caddy on one Azure VM, from Terraform; an AWS Lightsail alternative (not deployed) |
 
 ## Architecture
 
@@ -231,8 +236,9 @@ hand. `npm run perf --prefix web` prints the figures above.
 
 ## Security and hosting
 
-[docs/deployment.md](docs/deployment.md) covers cost, setup, limits, what can still cost money, and
-teardown. In short:
+[docs/deployment-azure.md](docs/deployment-azure.md) is how the live demo is run;
+[docs/deployment.md](docs/deployment.md) covers limits, what can still cost money and the AWS alternative.
+In short:
 
 - Visitors need no account. Runs are owned, bounded and expire; writes are origin-checked and rate limited.
 - Live voice is off by default. When on, the API key stays on the server, time is reserved before a token is
@@ -243,7 +249,8 @@ teardown. In short:
 
 ## Known limitations
 
-- Not deployed yet. Server-issued voice has been tried against ElevenLabs from one local machine;
+- The live demo is one small server with voice off. Server-issued voice has been tried against ElevenLabs
+  only from a local machine;
   [what passed and what was not run](docs/phase-b.md#live-test-record)
 - Whether a conversation token can be replayed during a live call is untested, so public voice stays closed
 - A determined visitor with several addresses can use up public voice or crowd the sandbox

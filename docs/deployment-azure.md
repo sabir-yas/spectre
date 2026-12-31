@@ -1,21 +1,29 @@
 # Deployment on Azure for Students
 
 One Ubuntu VM running the same two containers as [deployment.md](deployment.md). The AWS configuration in
-`infra/lightsail` stays as the alternative. **Nothing has been created in Azure yet.**
+`infra/lightsail` stays as the alternative.
 
-Belgium Central, `Standard_B2ats_v2` (x86-64, 2 vCPU, 1 GiB), 64 GB Premium SSD (P6), static public IPv4,
-`https://spectre-yaseer.belgiumcentral.cloudapp.azure.com`, voice off.
+**Stage 1 is live** at https://spectre-yaseer.belgiumcentral.cloudapp.azure.com, provisioned and deployed on 2026-12-30 from
+commit `ca47434`, with voice off. Belgium Central, `Standard_B2ats_v2` (x86-64, 2 vCPU, 1 GiB), 64 GB Premium
+SSD (P6), static public IPv4.
 
-## Checked on 2026-12-30
+## Verified on the live server, 2026-12-30
 
-- Read-only on the subscription (`sh infra/azure/check.sh spectre-yaseer`): spending limit on; only some regions
-  allowed; this size offered in `belgiumcentral` without choosing a zone, with Premium SSD support; the DNS name
-  available; no existing resources. `Microsoft.Compute` and `Microsoft.Network` not registered, so quotas were
-  not readable. `westus2` is the fallback region.
-- `terraform plan`: 8 to add, 0 to change, 0 to destroy.
-- `setup.sh` ran to the end on a clean Ubuntu 24.04 container, with swap and systemd commands stubbed.
-- Stage 1 rehearsal with the production Compose files on `localhost`: smoke test passed, voice refused,
-  evaluation recording routes 404, backup and restore worked, a stopped API process was restarted.
+- `terraform apply`: 8 added. A later plan showed no drift. Spending limit on.
+- HTTP redirects to HTTPS with a 308. Certificate from Let's Encrypt, TLS 1.3. The smoke test passed.
+- Both incidents played in a browser with manual approval: incident 1 recovered; for incident 2 the rollback did
+  not help, and the rate limit mitigated without claiming recovery. No console errors.
+- Stream: events arrived in order with none missing; a wrong origin got 403 and another visitor got 4404.
+- The public evaluation responses equalled the committed synthetic fixtures (18 of 18); recording routes and API
+  descriptions returned 404. The server's `.env` names no ElevenLabs setting.
+- Containers healthy with no restart or out-of-memory kill. API 67 MiB, Caddy 60 MiB after those checks;
+  456 MiB of 836 MiB available, 48 MiB of swap used.
+- Only ports 22, 80 and 443 listen. 5 Mbit/s cap active (4.4 MB downloaded at 3.5 Mbit/s); guard scheduled and
+  exiting cleanly.
+- The API had logged nothing. Caddy logged no error; the only public addresses in its log were the certificate
+  authority's validation requests.
+
+Not tried on the server: a reboot, a rollback, a certificate renewal, and load.
 
 ## Cost
 
@@ -88,7 +96,7 @@ Run these yourself: the key has a passphrase. Use one **Git Bash** window, with 
 changes committed. `ssh-agent` asks for the passphrase once and forgets the key when stopped.
 
 ```bash
-cd /c/Users/yasee/Documents/Codex/2026-12-28/hi-astra/outputs/spectre
+cd /path/to/spectre    # the repository root
 command -v docker >/dev/null || export PATH="$PATH:$(cygpath "$LOCALAPPDATA")/Programs/DockerDesktop/resources/bin"
 eval "$(ssh-agent -s)"
 ssh-add ~/.ssh/spectre
@@ -181,15 +189,13 @@ Shutting down from inside the server, as the guard does, does not release the VM
 ## Remaining risks
 
 - **Free entitlement:** proven only by usage after deploying.
-- **Capacity:** the size is restricted by zone there, and vCPU quota is unknown until the providers are
-  registered. Only `apply` proves it. Fallback: `region = "westus2"`.
 - **HTTPS:** `cloudapp.azure.com` is not on the public suffix list, so Let's Encrypt's weekly limit is likely
   shared with other Azure users
   ([reports from 2024](https://community.letsencrypt.org/t/hitting-rate-limit-for-swedencentral-cloudapp-azure-com/217855)).
-  The ZeroSSL fallback is untested on a real Azure name.
+  The first certificate was issued; a renewal could still be refused, and the ZeroSSL fallback is untried.
 - **Terms:** the offer page bars using its *software download* benefits to host services, which this does not
   use. It says nothing about portfolio sites; treating this as non-commercial, educational use is a reading, not
   a confirmation from Microsoft.
-- **Size:** 1 GiB with 1 GB swap. The containers peaked near 300 MiB together
-  ([performance.md](performance.md)); memory and CPU burst on this server are not measured, nor is latency.
+- **Size:** 1 GiB with 1 GB swap. Behaviour under load, CPU burst and visitor latency are not measured on this
+  server.
 - **One server:** no redundancy. A deploy or reboot interrupts visitors and clears runs.
