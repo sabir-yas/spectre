@@ -2,6 +2,9 @@
 
 One small server, two containers, no managed services. Nothing here has been deployed yet.
 
+The initial deployment is planned on Azure for Students: [deployment-azure.md](deployment-azure.md). The cost,
+terraform and deploy sections below are the AWS alternative.
+
 ```
 browser ── HTTPS ──> Caddy ──┬── static web app (files)
    │                         └── /api/* ──> FastAPI (one process) ──> SQLite (quotas, invitations)

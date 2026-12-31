@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (ignored by Git) and fill in.
+dns_label      = "spectre-yourname"
+ssh_public_key = "ssh-ed25519 AAAA..."
+ssh_cidr       = "203.0.113.7/32" # your own public IP
+# 64 GB P6, only if your Free services page lists it (about $11 a month if not). Default: 32 GB Standard SSD.
+os_disk_type = "Premium_LRS"
+os_disk_gb   = 64
+# budget_email = "you@example.com" # only if Cost Management works on your subscription

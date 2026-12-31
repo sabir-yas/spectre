@@ -8,4 +8,5 @@ services:
     ports: !override ["80:80", "443:443", "443:443/udp"]
     environment:
       SPECTRE_SITE: ${SPECTRE_DOMAIN:?set SPECTRE_DOMAIN}
+      SPECTRE_ACME_EMAIL_LINE: ${SPECTRE_ACME_EMAIL:+email ${SPECTRE_ACME_EMAIL}}
     volumes: ["caddy:/data"]

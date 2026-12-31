@@ -1,6 +1,8 @@
 # One origin for the app and the API. With a domain in SPECTRE_SITE, Caddy gets the certificate itself.
 {
 	admin off
+	# Empty unless SPECTRE_ACME_EMAIL is set. With an email, Caddy can fall back to ZeroSSL when Let's Encrypt refuses.
+	{$SPECTRE_ACME_EMAIL_LINE}
 	# No access log. The two loggers that quote a visitor's address inside their error text are off
 	# (a filter cannot reach it), and anything else is written without the request.
 	log default {
