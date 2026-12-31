@@ -4,7 +4,7 @@ One Ubuntu VM running the same two containers as [deployment.md](deployment.md).
 `infra/lightsail` stays as the alternative.
 
 **Stage 1 is live** at https://spectre-yaseer.belgiumcentral.cloudapp.azure.com, provisioned and deployed on 2026-12-30 from
-commit `ca47434`, with voice off. Belgium Central, `Standard_B2ats_v2` (x86-64, 2 vCPU, 1 GiB), 64 GB Premium
+commit `ca47434`, with voice off. Invitation-only voice (stage 2, below) was turned on afterwards. Belgium Central, `Standard_B2ats_v2` (x86-64, 2 vCPU, 1 GiB), 64 GB Premium
 SSD (P6), static public IPv4.
 
 ## Verified on the live server, 2026-12-30

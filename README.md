@@ -6,8 +6,10 @@ propose remediation and evaluate agent reliability.
 
 ## ▶ [Try the live demo](https://spectre-yaseer.belgiumcentral.cloudapp.azure.com)
 
-The guided demo, both incidents and the evaluation examples, with no account and no microphone. Live voice is
-switched off there.
+**[Watch the 3-minute video](https://youtu.be/WSHn__gZpNE)**
+
+The guided demo, both incidents and the evaluation examples need no account and no microphone. Live voice there is
+by invitation.
 
 [![CI](https://github.com/sabir-yas/spectre/actions/workflows/ci.yml/badge.svg)](https://github.com/sabir-yas/spectre/actions/workflows/ci.yml)
 ![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB)
@@ -249,9 +251,8 @@ In short:
 
 ## Known limitations
 
-- The live demo is one small server with voice off. Server-issued voice has been tried against ElevenLabs
-  only from a local machine;
-  [what passed and what was not run](docs/phase-b.md#live-test-record)
+- The live demo is one small server, with live voice by invitation only. The structured voice tests were run from a
+  local machine; [what passed and what was not run](docs/phase-b.md#live-test-record)
 - Public voice stays closed until the remaining checks against the voice provider have been run
 - Voice time and run capacity are shared and finite, so either can run out
 - Runs live in one process's memory and are lost on restart
